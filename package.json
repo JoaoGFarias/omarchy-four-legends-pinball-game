@@ -11,5 +11,10 @@
     "mutation": "bash scripts/mutation.sh",
     "check": "npm test && npm run coverage && npm run mutation",
     "browser": "bash scripts/browser.sh"
+  },
+  "mutation": {
+    "src/shared/kit.js": [
+      "test/kit.test.js"
+    ]
   }
 }
