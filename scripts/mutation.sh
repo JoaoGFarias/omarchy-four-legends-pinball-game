@@ -3,7 +3,7 @@
 # expects the tests to notice every one. Fails if any change goes unnoticed.
 #
 # Stryker is installed from scripts/mutation-deps/package-lock.json into a temporary folder, and only a
-# copy of the project is changed, so nothing is added to this folder. Needs Node 22 or newer, and npm.
+# copy of the project is changed, so nothing is added to this folder. Needs Node 24 or newer, and npm.
 # Set STRYKER_DIR to a folder that already has it installed to skip that step.
 set -euo pipefail
 
