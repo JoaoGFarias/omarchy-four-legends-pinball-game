@@ -93,7 +93,7 @@
 // as it opens; the colours written here only stand in without one, so leave them and take
 // every colour in the game from PALETTE.
 // =============================================================================
-const NAME = 'voltwerk';
+const NAME = 'four-legends-pinball';
 const PALETTE = themed({
   mode: 'dark',
   background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
@@ -135,6 +135,13 @@ const saved = {
   set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
   remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
 };
+// This game was once called voltwerk: bring its saved data along the first time.
+for (const key of ['best', 'muted', 'tale']) {
+  try {
+    const old = localStorage.getItem(`omarchy-game:voltwerk:${key}`), now = `omarchy-game:${NAME}:${key}`;
+    if (old !== null && localStorage.getItem(now) === null) localStorage.setItem(now, old);
+  } catch {}
+}
 
 // Seeded randomness, so #seed=1 plays the same round on every run.
 const FIXED_SEED = launchParam('seed') !== null;

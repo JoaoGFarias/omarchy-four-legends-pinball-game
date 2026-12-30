@@ -7,7 +7,7 @@ A 3D pinball table for [Omarchy](https://omarchy.org) Game Vibes, told four ways
 ## Install
 
 ```bash
-omarchy games vibes install https://github.com/JoaoGFarias/omarchy-voltwerk-game.git
+omarchy games vibes install https://github.com/JoaoGFarias/omarchy-four-legends-pinball-game.git
 ```
 
 It then appears in Game Vibes as **Four Legends Pinball**.
@@ -28,7 +28,7 @@ It then appears in Game Vibes as **Four Legends Pinball**.
 ## Remove
 
 ```bash
-omarchy games vibes remove voltwerk
+omarchy games vibes remove four-legends-pinball
 ```
 
 ## Notes
