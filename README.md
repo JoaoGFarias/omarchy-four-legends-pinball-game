@@ -1,6 +1,6 @@
 # Four Legends Pinball
 
-A 3D pinball table for [Omarchy](https://omarchy.org) Game Vibes, told four ways: Norse (Fafnir's Curse), King Arthur (Excalibur), Greek myth (Forge of Etna) and Beowulf (Grendel's Mere). It follows your desktop theme and saves your best score.
+A 3D pinball table for [Omarchy](https://omarchy.org) Game Vibes, told four ways: Norse (Fafnir's Curse), King Arthur (Excalibur), Greek myth (Forge of Etna) and Beowulf (Grendel's Mere). It follows your desktop theme and saves your best score. The table can run at three speeds, each with a best score of its own, and it pauses when you switch to another window.
 
 ![A round on the Excalibur table](screenshot.png)
 
@@ -21,15 +21,32 @@ It then appears in Game Vibes as **Four Legends Pinball**.
 | Space / ↓ | Hold to pull the plunger, release to launch |
 | ↑ / W | Nudge (too often tilts the table) |
 | Esc / P | Pause |
-| R | New game, while paused |
+| G | New game, while paused |
+| S | Speed, on the title |
+| I | Read out the score and what to aim for |
+| O | Options, when paused or on the title |
 | M | Sound on or off |
 | ? | Help |
+
+## For everyone
+
+- English, Portuguese, Spanish, French and German. It follows your system, or choose in the options. The translations were made by an AI and no native speaker has checked them yet, so corrections are welcome.
+- Playable by keyboard alone or with a gamepad. What the display says is also read out by screen readers, though this has been checked only by automated tests so far. Following the ball still takes sight.
+- Lights blink at most twice a second. Options (O) for less movement, where nothing blinks, and for no glow. Less movement is the default if your system asks for it. Text colours are adjusted where a theme would make them hard to read.
+- If something goes wrong, the options have a log to look at or save. It stays on your computer, and leaves out file paths.
 
 ## Remove
 
 ```bash
 omarchy games vibes remove four-legends-pinball
 ```
+
+## Working on it
+
+Change the parts in `src/`, then run `npm run build` to put them together into `index.html`. There is nothing to install.
+
+- `npm test` checks that `index.html` is up to date, that every language has every text, and what all these games share in `src/shared/kit.js`, which `npm run coverage` and `npm run mutation` hold to 100% coverage and a 100% mutation score. The table itself, in `src/table.js`, has no unit tests.
+- `npm run browser` plays whole rounds in a headless browser.
 
 ## Notes
 

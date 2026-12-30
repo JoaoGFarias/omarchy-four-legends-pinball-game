@@ -1,0 +1,30 @@
+{
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --test --test-isolation=none test/kit.test.js"
+  },
+  "coverageAnalysis": "off",
+  "mutate": [
+    "src/shared/kit.js"
+  ],
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "clearTextReporter": {
+    "logTests": false,
+    "reportTests": false,
+    "reportMutants": false
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "thresholds": {
+    "high": 100,
+    "low": 100,
+    "break": 100
+  },
+  "timeoutMS": 9000,
+  "tempDirName": ".stryker-tmp",
+  "disableBail": true
+}
