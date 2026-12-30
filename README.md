@@ -28,11 +28,11 @@ It then appears in Game Vibes as **Four Legends Pinball**.
 | M | Sound on or off |
 | ? | Help |
 
-With a gamepad, the stick or the cross stands for the arrows. The bumpers or triggers are the flippers, A pulls the plunger, B nudges, Start pauses.
+With a gamepad, the stick or the cross stands for the arrows. The bumpers or triggers are the flippers, A pulls the plunger, B nudges, Start pauses. On the title, pause, end and options screens the stick or the cross goes from button to button, A presses and B goes back.
 
 ## For everyone
 
-- English, Portuguese, Spanish, French and German. It follows your system, or choose in the options. The translations were made by an AI and no native speaker has checked them yet, so corrections are welcome.
+- English, Portuguese, Spanish, French, German and Chinese (Simplified). It follows your system, or choose in the options. The translations were made by an AI and no native speaker has checked them yet, so corrections are welcome.
 - Playable by keyboard alone or with a gamepad. What the display says is also read out by screen readers, though this has been checked only by automated tests so far. Following the ball still takes sight.
 - Lights blink at most twice a second. Options (O) for less movement, where nothing blinks, and for no glow. Less movement is the default if your system asks for it. Text colours are adjusted where a theme would make them hard to read.
 - If something goes wrong, the options have a log to look at or save. It stays on your computer, and leaves out file paths.

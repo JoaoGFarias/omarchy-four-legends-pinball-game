@@ -11,7 +11,8 @@ const SAUCER = { x: CX, z: -2.7 };
 const across = x => 2 * CX - x;
 const { lerp, clamp, damp } = THREE.MathUtils;
 const DARK = PALETTE.mode === 'dark';
-const SERIF = 'Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif';
+const SERIF = 'Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", ' + (LANG === 'zh' ? `${HAN}, ` : '') + 'serif';
+const ZH = LANG === 'zh';                   // few letters, each wide and full of strokes: they are drawn larger
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const css = color => '#' + new THREE.Color(color).getHexString();
 
@@ -240,8 +241,9 @@ function paintPlayfield() {
   const word = (text, x, z, size, room) => {
     c.save(); c.translate(X(x), Z(z)); c.font = `900 ${size}px ${SERIF}`; c.font = `900 ${Math.min(size, Math.floor(size * room / c.measureText(text).width))}px ${SERIF}`; c.lineWidth = 9; c.strokeStyle = css(paper); c.strokeText(text, 0, 0); c.fillStyle = css(PALETTE.foreground); c.fillText(text, 0, 0); c.restore();
   };
-  word(tale('left'), -2.75, 0.55, 36, 215); word(tale('right'), 2.85, 0.55, 36, 215); word(tale('hole'), CX, -0.17, 36, 210);
-  word(tale('bonus'), CX, 6.72, 36, 330); word(tale('saver'), CX, 9.2, 32, 260);
+  const big = ZH ? 1.4 : 1;
+  word(tale('left'), -2.75, 0.55, 36 * big, 215); word(tale('right'), 2.85, 0.55, 36 * big, 215); word(tale('hole'), CX, -0.17, 36 * big, 210);
+  word(tale('bonus'), CX, 6.72, 36 * big, 330); word(tale('saver'), CX, 9.2, 32 * big, 260);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
   return texture;
@@ -349,6 +351,7 @@ function label(text, w, h, color, size) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true }));
 }
 
+const FINE = LANG === 'zh' ? 1.5 : 1;      // Chinese strokes need more dots than the display's 160 by 40
 function buildBackbox() {
   const box = new THREE.Group();
   box.position.set(0.55, 1.1, -11.9); box.rotation.x = -0.62;
@@ -356,14 +359,14 @@ function buildBackbox() {
   add(new THREE.BoxGeometry(12.3, 4.7, 0.1), M.dark, 0, 2.6, 0, box);
   for (const x of [-6.3, 6.3]) add(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 12), M.gold, x, 2.6, 0.02, box);
   // The dot-matrix display: a tiny canvas, seen through a mask with a round hole for each dot.
-  const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 40;
+  const canvas = document.createElement('canvas'); canvas.width = 160 * FINE; canvas.height = 40 * FINE;
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter; texture.minFilter = THREE.LinearFilter; texture.generateMipmaps = false; texture.colorSpace = THREE.SRGBColorSpace;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 2.9), new THREE.MeshBasicMaterial({ map: texture }));
   screen.position.set(0, 1.65, 0.07); box.add(screen);
   const hole = document.createElement('canvas'); hole.width = hole.height = 16;
   const h = hole.getContext('2d'); h.fillStyle = '#000'; h.fillRect(0, 0, 16, 16); h.globalCompositeOperation = 'destination-out'; h.beginPath(); h.arc(8, 8, 7, 0, TAU); h.fill();
-  const mask = new THREE.CanvasTexture(hole); mask.wrapS = mask.wrapT = THREE.RepeatWrapping; mask.repeat.set(160, 40);
+  const mask = new THREE.CanvasTexture(hole); mask.wrapS = mask.wrapT = THREE.RepeatWrapping; mask.repeat.set(160 * FINE, 40 * FINE);
   const grille = new THREE.Mesh(screen.geometry, new THREE.MeshBasicMaterial({ map: mask, transparent: true, opacity: 0.75 }));
   grille.position.set(0, 1.65, 0.085); box.add(grille);
   scene.add(box);
@@ -579,7 +582,7 @@ function applyTale(index) {
     const loose = new Set([T.sword, ...T.eyes.flatMap(e => [e.iris, e.pupil])]); T.group.traverse(o => { if (o.material?.vertexColors) loose.add(o); }); fuse(T.group, loose);
     const logo = label(tale('name'), 11.5, 1.7, mix(PALETTE.yellow, '#ffffff', 0.35), 124); logo.position.set(0, 4.05, 0.1); dmd.box.add(logo);
     const art = new THREE.Mesh(new THREE.PlaneGeometry(12.3, 1.8), new THREE.MeshBasicMaterial({ map: skyline() })); art.position.set(0, 4.05, 0.07); dmd.box.add(art);
-    const sign = label(tale('apron'), 8.4, 0.7, mix(PALETTE.yellow, '#ffffff', 0.25), 46); sign.rotation.x = -Math.PI / 2; sign.position.set(CX, 0.965, 10.25); scene.add(sign);
+    const sign = label(tale('apron'), 8.4, 0.7, mix(PALETTE.yellow, '#ffffff', 0.25), ZH ? 54 : 46); sign.rotation.x = -Math.PI / 2; sign.position.set(CX, 0.965, 10.25); scene.add(sign);
     T.parts = [T.group, logo, art, sign];
   }
   for (const other of TALES) for (const part of other.parts ?? []) part.visible = other === T;
@@ -588,7 +591,7 @@ function applyTale(index) {
   M.body.color.copy(mix(PALETTE.background, DARK ? T.deck : PALETTE.foreground, DARK ? 0.12 : 0.25));
   $('tale-name').textContent = tale('name'); $('tale-goal').textContent = tale('goal');
   for (const button of document.querySelectorAll('.tales button')) { const on = +button.dataset.tale === TALES.indexOf(T); button.classList.toggle('on', on); button.setAttribute('aria-pressed', on); }
-  if (g.ball) tell(`${tale('name')}. ${tale('goal')}`);
+  if (g.ball) tell(sentences([tale('name'), tale('goal')], LANG));
 }
 for (const row of document.querySelectorAll('.tales')) TALES.forEach((tale, i) => {
   const button = document.createElement('button');
@@ -832,7 +835,7 @@ function resized() {
 
 // ---- Rules ---------------------------------------------------------------------------------------
 const after = (seconds, run) => timers.push({ at: time + seconds, run });
-function message(big, small = '', seconds = 1.8) { g.message = { big, small, until: time + seconds, from: time }; tell(small ? `${big}. ${small}` : big); }
+function message(big, small = '', seconds = 1.8) { g.message = { big, small, until: time + seconds, from: time }; tell(sentences([big, small], LANG)); }
 function award(points) { score += points * (g.double > 0 ? 2 : 1); }
 
 function newBall(x = LANE_X, z = REST_Z) {
@@ -1118,7 +1121,7 @@ const SPEEDS = [1, 0.8, 0.6], bestKey = () => speed ? `best${speed}` : 'best';
 let speed = SPEEDS[saved.get('speed', 0)] ? saved.get('speed', 0) : 0;
 function chooseSpeed(n) {
   speed = n % SPEEDS.length; saved.set('speed', speed); best = saved.get(bestKey(), null); $('best').textContent = best === null ? '—' : formatScore(best);
-  $('speed').textContent = `${say('speed')}: ${say(`speed${speed}`)}`; tell($('speed').textContent);
+  $('speed').textContent = `${say('speed')}${ZH ? '：' : ': '}${say(`speed${speed}`)}`; tell($('speed').textContent);
 }
 const gameOptions = setting => { if (_optionsFrom !== 'paused') setting(say('speed'), SPEEDS.map((_, n) => say(`speed${n}`)), speed, chooseSpeed); };
 function goOn() { _pressed.clear(); _stepPressed.clear(); show('playing'); }                 // the key that resumed is not a move
@@ -1282,9 +1285,12 @@ function drawDisplay(attract) {
   if ((dmd.next -= 1) > 0) return;
   dmd.next = 3;
   const { c } = dmd, amber = css(mix(mix(PALETTE.orange, PALETTE.yellow, 0.5), '#ffffff', DARK ? 0.1 : 0.4)), dim = css(mix('#000000', mix(PALETTE.orange, '#ffffff', 0.15), 0.72));
+  c.setTransform(FINE, 0, 0, FINE, 0, 0);
   c.fillStyle = css(mix('#000000', PALETTE.orange, 0.018)); c.fillRect(0, 0, 160, 40);
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  const text = (string, y, size, color) => { c.font = `900 ${size}px ui-monospace, monospace`; const wide = c.measureText(string).width; if (wide > 170) c.font = `900 ${Math.max(9, size * 170 / wide)}px ui-monospace, monospace`; c.fillStyle = color; c.fillText(string, 80, y, 154); };
+  const face = `ui-monospace, ${ZH ? `${HAN}, ` : ''}monospace`;
+  // Chinese: never under 13 dots high (before FINE), and the two lines a little further apart to make room.
+  const text = (string, y, size, color) => { if (ZH) { if (size >= 10 && size < 14) size = 14; y = y > 28 ? 32 : y === 9 ? 10 : y === 15 ? 13 : y; } c.font = `900 ${size}px ${face}`; const wide = c.measureText(string).width; if (wide > 170) c.font = `900 ${Math.max(9, size * 170 / wide)}px ${face}`; c.fillStyle = color; c.fillText(string, 80, y, 154); };
   const m = g.message;
   if (attract) {
     const page = Math.floor(clock / 2.5) % 3;
@@ -1307,7 +1313,7 @@ function drawDisplay(attract) {
 
 let panelText = '';
 const aimNow = () => g.multiball ? (g.superLit ? say('goalWin', { hole: tale('holeLong'), win: tale('winGoal') }) : say('goalRamps')) : g.lockLit ? say(g.locked === 2 ? 'goalMulti' : 'goalLock', { hole: tale('holeLong') }) : say('goalBreak', { gate: tale('gate') });
-const standing = () => [say('points', { score: formatScore(score) }), `${say('rowBall')} ${say('ofThree', { n: g.ball })}`, `${say('rowLocked')} ${g.locked}`, aimNow()].join('. ');
+const standing = () => sentences([say('points', { score: formatScore(score) }), `${say('rowBall')}${ZH ? '' : ' '}${say('ofThree', { n: g.ball })}`, `${say('rowLocked')} ${g.locked}`, aimNow()], LANG);
 function drawPanel() {
   const down = drops.core.filter(t => t.down).length, volts = drops.volt.filter(t => t.down).length;
   const goal = aimNow(), rows = [[say('rowBall'), `${say('ofThree', { n: g.ball })}${g.extra ? ' +1' : ''}`], [tale('gate'), g.lockLit ? say('lockLit') : `${down} / 3`], [say('rowLocked'), g.multiball ? say('rowMulti') : `${g.locked} / 2`], [tale('double'), g.double > 0 ? say('x2for', { n: Math.ceil(g.double) }) : `${volts} / 3`], [say('rowBonus'), `x${g.bonusX}`], [say('rowJackpot'), formatScore(g.jackpotValue)]];

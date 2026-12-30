@@ -14,6 +14,7 @@
   .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
   .screen button, .screen [data-click] { pointer-events: auto; }
   .screen h1 { margin: 0 0 16px; font-size: min(64px, 7.5vw); letter-spacing: 0.06em; color: var(--yellow-text); text-wrap: balance; font-family: Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif; }
+  .screen h1:lang(zh) { font-family: Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", serif; }
   .screen p { margin: 8px 0; font-size: 18px; }
   .key { color: var(--accent); }
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
@@ -29,6 +30,11 @@
   #panel p { margin: 0 0 10px; font-size: 17px; line-height: 1.35; }
   #panel table { border-spacing: 0 5px; width: 100%; }
   #panel td:last-child { text-align: right; }
+  #panel td:lang(zh) { word-break: keep-all; }
+  @media (max-height: 420px) {
+    #hud { inset: 8px 12px auto 12px; font-size: 14px; } #score { font-size: 24px; } #title h1 { font-size: 26px; }
+    #panel { left: 8px; bottom: 8px; width: 170px; padding: 7px 9px; font-size: 11px; } #panel p { margin: 0 0 4px; font-size: 12px; line-height: 1.3; } #panel table { border-spacing: 0 1px; }
+  }
   @media (max-aspect-ratio: 13/10) { #panel { display: none; } #score { font-size: 24px; } }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
@@ -121,7 +127,8 @@ const PAD = { 1: 'ArrowUp', 3: 'g', 4: 'ArrowLeft', 5: 'ArrowRight', 6: 'ArrowLe
 
 // ---- Kit: what every game shares and can be tested without a page ----------------------------------
 // Languages. words: { en: { key: 'text with {gaps}' or { one, other } }, ... }. English has every key; a
-// language that lacks one falls back to it. wanted: the languages the player prefers, best first.
+// language that lacks one falls back to it. wanted: the languages the player prefers, best first. The country is
+// left out, so zh-TW and zh-HK get Simplified Chinese: easier for their readers than English.
 function pickLanguage(words, wanted) {
   for (const tag of wanted) {
     const short = tag.toLowerCase().split('-')[0];
@@ -136,6 +143,11 @@ function speaker(words, lang) {
     return text.replace(/\{(\w+)\}/g, (gap, name) => typeof gaps[name] === 'number' ? number.format(gaps[name]) : gaps[name] ?? gap);
   };
 }
+
+// Pieces put together the way the language does it, leaving out the empty ones. listed: with commas. sentences:
+// each with a full stop, unless it ends in a mark of its own. Chinese has marks as wide as a letter, and no spaces.
+const listed = (parts, lang) => parts.filter(Boolean).join(lang === 'zh' ? '，' : ', ');
+const sentences = (lines, lang) => lines.filter(Boolean).map(line => /[.!?:。！？：…]$/.test(line) ? line : `${line}${lang === 'zh' ? '。' : '.'}`).join(lang === 'zh' ? '' : ' ');
 
 // Colours are '#rrggbb'. contrast: 1 for the same, 21 for black on white. readable: the colour itself, or as
 // near to it as can be read on the ground it stands on. blend: k of the way from a to b.
@@ -174,14 +186,14 @@ function pacer() {
 }
 
 // Gathers lines for a screen reader and hands them over together, so that none cuts off the one before.
-function caller(wait) {
+function caller(wait, lang) {
   let lines = [], since = 0, last;
   return {
     say(text) { if (text && lines.at(-1) !== text) lines.push(text); },
     next(dt) {
       since += dt;
       if (!lines.length || since < wait) return null;
-      const text = lines.map(line => /[.!?:]$/.test(line) ? line : `${line}.`).join(' ');
+      const text = sentences(lines, lang);
       lines = []; since = 0;
       return last = text === last ? `${text}\u00a0` : text;      // the same words twice would not be read again
     },
@@ -202,6 +214,17 @@ function padKeys(pads, map) {
   }
   return keys;
 }
+
+// Which button a push of the stick goes to, on a screen of them. spots: their middles, in reading order; at: the one
+// chosen now, or -1. Left and right go through all of them; up and down to the nearest in the next row. Both go round.
+function toward(spots, at, way) {
+  if (at < 0) return 0;
+  if (way === 'ArrowRight') return (at + 1) % spots.length;
+  if (way === 'ArrowLeft') return (at + spots.length - 1) % spots.length;
+  const here = spots[at], rows = spots.map(({ y }) => Math.round((y - here.y) / (way === 'ArrowDown' ? 10 : -10)));     // less than half a row apart is the same row
+  const far = i => (rows[i] > 0 ? rows[i] : rows[i] + 1000) * 10000 + Math.abs(spots[i].x - here.x);
+  return spots.reduce((best, _, i) => far(i) < far(best) ? i : best, at);
+}
 // Every word the game shows, by language.
 const WORDS = {
   en: {
@@ -213,7 +236,7 @@ const WORDS = {
     combo: 'COMBO X{n}', extraBall: 'EXTRA BALL', skill: 'SKILL SHOT', bonusX: 'BONUS X{x}', bonusIs: 'BONUS {score}', hits: '{n} HITS X{x}', locked: 'BALL {n} LOCKED', oneMore: 'ONE MORE', twoMore: 'TWO MORE', multiball: 'MULTIBALL',
     multiOver: 'MULTIBALL OVER', saves: 'SAVES YOUR BALL', ballSaved: 'BALL SAVED', readyLeft: 'READY AT LEFT', tilt: 'TILT', noBonus: 'NO BONUS', danger: 'DANGER', easy: 'EASY THERE', again: 'Press {Space} to play again',
     shootAgain: 'SHOOT AGAIN', ballN: 'BALL {n}', lastOne: 'LAST ONE', luck: 'GOOD LUCK', detail: '{score} points · ramps: {ramps} · multiballs: {multi}', goalWin: 'Shoot {hole} to {win}', goalRamps: 'Shoot both ramps for jackpots',
-    goalMulti: 'Shoot {hole} to start multiball', goalLock: 'Shoot {hole} to lock a ball', goalBreak: 'Break the gate, {gate}: the red targets', rowBall: 'Ball', ofThree: '{n} of 3', lockLit: 'lock lit', rowLocked: 'Balls locked',
+    goalMulti: 'Shoot {hole} to start multiball', goalLock: 'Shoot {hole} to lock a ball', goalBreak: 'Break the gate, {gate}: the three targets in the middle', rowBall: 'Ball', ofThree: '{n} of 3', lockLit: 'lock lit', rowLocked: 'Balls locked',
     rowMulti: 'multiball', x2for: 'x2 for {n}s', rowBonus: 'Bonus', rowJackpot: 'Jackpot', points: '{score} points', norse_pick: 'Norse', norse_name: 'FAFNIR’S CURSE', norse_apron: 'THE GOLD IS CURSED',
     norse_goal: 'Break the gate of Hel, lock three balls in the fires of Muspelheim, and melt the cursed ring.', norse_left: 'BIFROST', norse_right: 'NIDAVELLIR', norse_hole: 'FIRE', norse_holeLong: 'the fires of Muspelheim',
     norse_gate: 'HELGRIND', norse_bonus: 'NINE WORLDS', norse_saver: 'VALKYRIE', norse_kick: 'RAVENS', norse_double: 'GJALLARHORN', norse_pops: 'DRAUPNIR', norse_orbit: 'SLEIPNIR', norse_wake: 'FAFNIR WAKES', norse_win: 'RING MELTED',
@@ -238,7 +261,7 @@ const WORDS = {
     bonusIs: 'BÔNUS {score}', hits: '{n} ACERTOS X{x}', locked: 'BOLA {n} PRESA', oneMore: 'FALTA UMA', twoMore: 'FALTAM DUAS', multiball: 'MULTIBOLA', multiOver: 'FIM DA MULTIBOLA', saves: 'SALVA SUA BOLA', ballSaved: 'BOLA SALVA',
     readyLeft: 'PRONTO À ESQUERDA', tilt: 'FALTA', noBonus: 'SEM BÔNUS', danger: 'PERIGO', easy: 'COM CALMA', again: 'Pressione {Space} para jogar de novo', shootAgain: 'JOGUE DE NOVO', ballN: 'BOLA {n}', lastOne: 'A ÚLTIMA',
     luck: 'BOA SORTE', detail: '{score} pontos · rampas: {ramps} · multibolas: {multi}', goalWin: 'Acerte {hole} para {win}', goalRamps: 'Acerte as duas rampas para ganhar jackpots', goalMulti: 'Acerte {hole} para iniciar a multibola',
-    goalLock: 'Acerte {hole} para prender uma bola', goalBreak: 'Quebre o portão, {gate}: os alvos vermelhos', rowBall: 'Bola', ofThree: '{n} de 3', lockLit: 'pronto para prender', rowLocked: 'Bolas presas', rowMulti: 'multibola',
+    goalLock: 'Acerte {hole} para prender uma bola', goalBreak: 'Quebre o portão, {gate}: os três alvos do meio', rowBall: 'Bola', ofThree: '{n} de 3', lockLit: 'pronto para prender', rowLocked: 'Bolas presas', rowMulti: 'multibola',
     x2for: 'x2 por {n}s', rowBonus: 'Bônus', rowJackpot: 'Jackpot', points: '{score} pontos', norse_pick: 'Nórdico', norse_name: 'A MALDIÇÃO DE FAFNIR', norse_apron: 'O OURO É MALDITO',
     norse_goal: 'Quebre o portão de Hel, prenda três bolas nos fogos de Muspelheim e derreta o anel maldito.', norse_left: 'BIFROST', norse_right: 'NIDAVELLIR', norse_hole: 'FOGO', norse_holeLong: 'os fogos de Muspelheim',
     norse_gate: 'HELGRIND', norse_bonus: 'NOVE MUNDOS', norse_saver: 'VALQUÍRIA', norse_kick: 'CORVOS', norse_double: 'GJALLARHORN', norse_pops: 'DRAUPNIR', norse_orbit: 'SLEIPNIR', norse_wake: 'FAFNIR ACORDA',
@@ -263,7 +286,7 @@ const WORDS = {
     bonusIs: 'BONUS {score}', hits: '{n} GOLPES X{x}', locked: 'BOLA {n} ATRAPADA', oneMore: 'FALTA UNA', twoMore: 'FALTAN DOS', multiball: 'MULTIBOLA', multiOver: 'FIN DE LA MULTIBOLA', saves: 'SALVA TU BOLA',
     ballSaved: 'BOLA SALVADA', readyLeft: 'LISTO A LA IZQUIERDA', tilt: 'FALTA', noBonus: 'SIN BONUS', danger: 'PELIGRO', easy: 'CON CALMA', again: 'Pulsa {Space} para jugar otra vez', shootAgain: 'TIRA OTRA VEZ', ballN: 'BOLA {n}',
     lastOne: 'LA ÚLTIMA', luck: 'SUERTE', detail: '{score} puntos · rampas: {ramps} · multibolas: {multi}', goalWin: 'Tira a {hole} para {win}', goalRamps: 'Tira a las dos rampas para lograr jackpots',
-    goalMulti: 'Tira a {hole} para empezar la multibola', goalLock: 'Tira a {hole} para atrapar una bola', goalBreak: 'Rompe la puerta, {gate}: las dianas rojas', rowBall: 'Bola', ofThree: '{n} de 3', lockLit: 'lista para atrapar',
+    goalMulti: 'Tira a {hole} para empezar la multibola', goalLock: 'Tira a {hole} para atrapar una bola', goalBreak: 'Rompe la puerta, {gate}: las tres dianas del centro', rowBall: 'Bola', ofThree: '{n} de 3', lockLit: 'lista para atrapar',
     rowLocked: 'Bolas atrapadas', rowMulti: 'multibola', x2for: 'x2 durante {n}s', rowBonus: 'Bonus', rowJackpot: 'Jackpot', points: '{score} puntos', norse_pick: 'Nórdica', norse_name: 'LA MALDICIÓN DE FAFNIR',
     norse_apron: 'EL ORO ESTÁ MALDITO', norse_goal: 'Rompe la puerta de Hel, atrapa tres bolas en los fuegos de Muspelheim y funde el anillo maldito.', norse_left: 'BIFROST', norse_right: 'NIDAVELLIR', norse_hole: 'FUEGO',
     norse_holeLong: 'los fuegos de Muspelheim', norse_gate: 'HELGRIND', norse_bonus: 'NUEVE MUNDOS', norse_saver: 'VALQUIRIA', norse_kick: 'CUERVOS', norse_double: 'GJALLARHORN', norse_pops: 'DRAUPNIR', norse_orbit: 'SLEIPNIR',
@@ -289,7 +312,7 @@ const WORDS = {
     bonusX: 'BONUS X{x}', bonusIs: 'BONUS {score}', hits: '{n} TOUCHES X{x}', locked: 'BILLE {n} BLOQUÉE', oneMore: 'ENCORE UNE', twoMore: 'ENCORE DEUX', multiball: 'MULTIBILLE', multiOver: 'FIN DE LA MULTIBILLE',
     saves: 'SAUVE VOTRE BILLE', ballSaved: 'BILLE SAUVÉE', readyLeft: 'PRÊT À GAUCHE', tilt: 'TILT', noBonus: 'PAS DE BONUS', danger: 'DANGER', easy: 'DOUCEMENT', again: 'Appuyez sur {Space} pour rejouer', shootAgain: 'REJOUEZ',
     ballN: 'BILLE {n}', lastOne: 'LA DERNIÈRE', luck: 'BONNE CHANCE', detail: '{score} points · rampes : {ramps} · multibilles : {multi}', goalWin: 'Visez {hole} pour {win}', goalRamps: 'Visez les deux rampes pour les jackpots',
-    goalMulti: 'Visez {hole} pour lancer la multibille', goalLock: 'Visez {hole} pour bloquer une bille', goalBreak: 'Brisez la porte, {gate} : les cibles rouges', rowBall: 'Bille', ofThree: '{n} sur 3', lockLit: 'blocage prêt',
+    goalMulti: 'Visez {hole} pour lancer la multibille', goalLock: 'Visez {hole} pour bloquer une bille', goalBreak: 'Brisez la porte, {gate} : les trois cibles du milieu', rowBall: 'Bille', ofThree: '{n} sur 3', lockLit: 'blocage prêt',
     rowLocked: 'Billes bloquées', rowMulti: 'multibille', x2for: 'x2 pendant {n}s', rowBonus: 'Bonus', rowJackpot: 'Jackpot', points: '{score} points', norse_pick: 'Nordique', norse_name: 'LA MALÉDICTION DE FAFNIR',
     norse_apron: 'L’OR EST MAUDIT', norse_goal: 'Brisez la porte de Hel, bloquez trois billes dans les feux de Muspelheim et faites fondre l’anneau maudit.', norse_left: 'BIFROST', norse_right: 'NIDAVELLIR', norse_hole: 'FEU',
     norse_holeLong: 'les feux de Muspelheim', norse_gate: 'HELGRIND', norse_bonus: 'NEUF MONDES', norse_saver: 'VALKYRIE', norse_kick: 'CORBEAUX', norse_double: 'GJALLARHORN', norse_pops: 'DRAUPNIR', norse_orbit: 'SLEIPNIR',
@@ -315,7 +338,7 @@ const WORDS = {
     bonusX: 'BONUS X{x}', bonusIs: 'BONUS {score}', hits: '{n} TREFFER X{x}', locked: 'KUGEL {n} GESPERRT', oneMore: 'NOCH EINE', twoMore: 'NOCH ZWEI', multiball: 'MULTIBALL', multiOver: 'MULTIBALL VORBEI', saves: 'RETTET DEINE KUGEL',
     ballSaved: 'KUGEL GERETTET', readyLeft: 'LINKS BEREIT', tilt: 'TILT', noBonus: 'KEIN BONUS', danger: 'VORSICHT', easy: 'SACHTE', again: 'Mit {Space} noch einmal spielen', shootAgain: 'NOCH EINMAL', ballN: 'KUGEL {n}',
     lastOne: 'DIE LETZTE', luck: 'VIEL GLÜCK', detail: '{score} Punkte · Rampen: {ramps} · Multibälle: {multi}', goalWin: 'Triff {hole}, um {win}', goalRamps: 'Triff beide Rampen für Jackpots',
-    goalMulti: 'Triff {hole} für den Multiball', goalLock: 'Triff {hole}, um eine Kugel zu sperren', goalBreak: 'Brich das Tor, {gate}: die roten Ziele', rowBall: 'Kugel', ofThree: '{n} von 3', lockLit: 'Sperre bereit',
+    goalMulti: 'Triff {hole} für den Multiball', goalLock: 'Triff {hole}, um eine Kugel zu sperren', goalBreak: 'Brich das Tor, {gate}: die drei Ziele in der Mitte', rowBall: 'Kugel', ofThree: '{n} von 3', lockLit: 'Sperre bereit',
     rowLocked: 'Kugeln gesperrt', rowMulti: 'Multiball', x2for: 'x2 für {n}s', rowBonus: 'Bonus', rowJackpot: 'Jackpot', points: '{score} Punkte', norse_pick: 'Nordisch', norse_name: 'FAFNIRS FLUCH',
     norse_apron: 'DAS GOLD IST VERFLUCHT', norse_goal: 'Brich das Tor der Hel, sperre drei Kugeln in die Feuer von Muspelheim und schmilz den verfluchten Ring.', norse_left: 'BIFRÖST', norse_right: 'NIDAVELLIR', norse_hole: 'FEUER',
     norse_holeLong: 'die Feuer von Muspelheim', norse_gate: 'HELGRIND', norse_bonus: 'NEUN WELTEN', norse_saver: 'WALKÜRE', norse_kick: 'RABEN', norse_double: 'GJALLARHORN', norse_pops: 'DRAUPNIR', norse_orbit: 'SLEIPNIR',
@@ -330,6 +353,30 @@ const WORDS = {
     beowulf_left: 'HEOROT', beowulf_right: 'WALSTRASSE', beowulf_hole: 'HÜGELGRAB', beowulf_holeLong: 'das Hügelgrab', beowulf_gate: 'GRENDELS HÖHLE', beowulf_bonus: 'THANE', beowulf_saver: 'WIGLAF', beowulf_kick: 'SEEWIND',
     beowulf_double: 'WACHTFEUER', beowulf_pops: 'SCHILDWALL', beowulf_orbit: 'LANGSCHIFF', beowulf_wake: 'DRACHE ERWACHT', beowulf_win: 'DRACHE ERSCHLAGEN', beowulf_winGoal: 'den Drachen zu erschlagen', beowulf_extra: 'MEHR MET',
     beowulf_tilt: 'WYRD', beowulf_over: 'DER SCHEITERHAUFEN BRENNT',
+  },
+  zh: {
+    game: '四大传说弹珠台', begin: '按 {Space} 开始', how: '{← →} 挡板 · 按住再松开 {Space} 发球 · ↑ 晃台', keysTitle: '1 到 4 选传说 · {S} 速度 · {?} 操作说明',
+    pick: '选一个传说，然后继续或重新开始', resumeKey: '{Space} 继续，保留分数', giveUp: '{G} 从零开始新游戏', speed: '速度', speed0: '全速', speed1: '较慢', speed2: '最慢', kFlip: '左右挡板',
+    kFlipKeys: '← → / A D / Shift 键', kLaunchKeys: '空格 / ↓', kLaunch: '按住拉动发射杆，松开发球', kNudge: '晃动球台，晃得太多会倾斜', kTale: '选择传说；中途换选后可继续或重来',
+    kGiveUp: '新游戏（暂停时）', kSpeed: '速度（标题画面）', gameOver: '游戏结束', press: '按空格键', bestScore: '最高分', lock3: '锁住 3 颗球', hold: '按住空格，松开发球', ramps: '进攻坡道',
+    shoot: '瞄准：{hole}', status: '第 {n} 球  奖励 X{x}', broken_: '已攻破，锁球进{hole}', broken: '出错了。详情请看选项中的日志。', double: '全部得分 X2', jackpot: '大奖', superLit: '超级大奖',
+    combo: '连击 X{n}', extraBall: '奖励一球', skill: '技巧发球', bonusX: '奖励 X{x}', bonusIs: '奖励 {score}', hits: '击中 {n} 次 X{x}', locked: '第 {n} 球已锁住', oneMore: '还差一球', twoMore: '还差两球', multiball: '多球模式',
+    multiOver: '多球结束', saves: '为你救球', ballSaved: '球救回来了', readyLeft: '左侧已就位', tilt: '倾斜', noBonus: '奖励作废', danger: '危险', easy: '轻一点', again: '按 {Space} 再玩一次',
+    shootAgain: '再打一球', ballN: '第 {n} 球', lastOne: '最后一球', luck: '祝你好运', detail: '{score} 分 · 坡道：{ramps} · 多球：{multi}', goalWin: '攻入{hole}，{win}', goalRamps: '打中两条坡道，赢取大奖',
+    goalMulti: '攻入{hole}，开启多球模式', goalLock: '攻入{hole}，锁住一球', goalBreak: '击倒中间的三个靶子，攻破{gate}', rowBall: '当前', ofThree: '第 {n} 球', lockLit: '可以锁球', rowLocked: '已锁球',
+    rowMulti: '多球中', x2for: 'x2，剩 {n} 秒', rowBonus: '奖励', rowJackpot: '大奖', points: '{score} 分', norse_pick: '北欧', norse_name: '法夫纳的诅咒', norse_apron: '黄金受了诅咒',
+    norse_goal: '攻破海尔的大门，把三颗球锁进穆斯贝尔海姆的烈焰，熔掉受诅咒的指环。', norse_left: '彩虹桥', norse_right: '尼达维勒', norse_hole: '烈焰', norse_holeLong: '穆斯贝尔海姆的烈焰',
+    norse_gate: '冥界之门', norse_bonus: '九界', norse_saver: '女武神', norse_kick: '渡鸦', norse_double: '加拉尔号角', norse_pops: '德罗普尼尔', norse_orbit: '斯莱普尼尔', norse_wake: '法夫纳醒了',
+    norse_win: '指环已熔', norse_winGoal: '熔掉指环', norse_extra: '英灵殿', norse_tilt: '诸神黄昏', norse_over: '传奇落幕', arthur_pick: '亚瑟王', arthur_name: '王者之剑', arthur_apron: '拔出此剑者',
+    arthur_goal: '攻下廷塔杰尔，把三颗球锁进圣湖，将王者之剑归还湖中仙女。', arthur_left: '卡美洛', arthur_right: '阿瓦隆', arthur_hole: '圣湖', arthur_holeLong: '圣湖', arthur_gate: '廷塔杰尔',
+    arthur_bonus: '圆桌骑士', arthur_saver: '梅林', arthur_kick: '兰斯洛特', arthur_double: '圣杯', arthur_pops: '比武大会', arthur_orbit: '寻圣之旅', arthur_wake: '莫德雷德起兵', arthur_win: '宝剑归还',
+    arthur_winGoal: '归还王者之剑', arthur_extra: '新的侍从', arthur_tilt: '名誉扫地', arthur_over: '王者长眠', greek_pick: '希腊神话', greek_name: '埃特纳熔炉', greek_apron: '炉火永不熄灭',
+    greek_goal: '攻破哈迪斯的大门，把三颗球锁进熔炉，为宙斯铸造雷霆。', greek_left: '奥林匹斯', greek_right: '迷宫', greek_hole: '熔炉', greek_holeLong: '熔炉', greek_gate: '冥府',
+    greek_bonus: '十二功业', greek_saver: '雅典娜', greek_kick: '珀伽索斯', greek_double: '盗来的天火', greek_pops: '雷鸣', greek_orbit: '赫尔墨斯飞奔', greek_wake: '独眼巨人醒了', greek_win: '雷霆铸成',
+    greek_winGoal: '铸成雷霆', greek_extra: '神界仙馔', greek_tilt: '傲慢遭谴', greek_over: '命运女神裁决', beowulf_pick: '贝奥武夫', beowulf_name: '格伦德尔之沼', beowulf_apron: '听啊！怪物的故事',
+    beowulf_goal: '闯进格伦德尔的巢穴，把三颗球锁进古冢，屠灭巨龙。', beowulf_left: '鹿厅', beowulf_right: '鲸鱼之路', beowulf_hole: '古冢', beowulf_holeLong: '古冢',
+    beowulf_gate: '格伦德尔巢穴', beowulf_bonus: '众家臣', beowulf_saver: '威格拉夫', beowulf_kick: '海风', beowulf_double: '烽火', beowulf_pops: '盾墙', beowulf_orbit: '长船', beowulf_wake: '巨龙醒了',
+    beowulf_win: '屠龙成功', beowulf_winGoal: '屠灭巨龙', beowulf_extra: '再添蜜酒', beowulf_tilt: '天命难违', beowulf_over: '火葬堆燃起',
   },
 };
 // The words every one of these games shares, by language. A game's own words.js wins where both have one.
@@ -363,6 +410,12 @@ const SHARED_WORDS = {
     controls: 'STEUERUNG', arrows: 'Pfeile / WASD', mouse: 'Maus', space: 'Leertaste / Enter', kPause: 'Pause, weiter, zurück zur Spieleliste', kMute: 'Ton an oder aus', kOptions: 'Optionen, in der Pause oder am Anfang', kInfo: 'Den Spielstand vorlesen', close: 'Zum Schließen eine Taste drücken',
     options: 'OPTIONEN', optionsKey: 'Optionen {O}', optLanguage: 'Sprache', optMotion: 'Bewegung', motionAuto: 'Wie im System', motionLess: 'Weniger', motionFull: 'Voll', optGlow: 'Leuchten', optSound: 'Ton', on: 'An', off: 'Aus', optLog: 'Protokoll', showLog: 'Zeigen', saveLog: 'Als Datei speichern', logSays: 'Was zuletzt geschah. Es bleibt auf diesem Computer, solange du es nicht teilst.', back: 'Zurück mit {Esc}',
     broken: 'Etwas ist schiefgegangen. Dein Spiel ist gespeichert: Mehr steht im Protokoll in den Optionen.', lostGraphics: 'Die Grafik hat kurz ausgesetzt', no3d: 'KEIN 3D', no3dSays: 'Dieses Spiel braucht WebGL, und der Browser konnte es auf diesem Computer nicht starten.',
+  },
+  zh: {
+    language: '简体中文', auto: '自动', begin: '按 {Space} 开始', paused: '已暂停', resumeKey: '按 {Esc} 继续', leave: '按 {Q} 返回 Game Vibes', again: '按 {Space} 再玩一次', newBest: '新纪录！', best: '最佳',
+    controls: '操作', arrows: '方向键 / WASD', mouse: '鼠标', space: '空格 / Enter', kPause: '暂停、继续、返回游戏列表', kMute: '开关声音', kOptions: '选项（暂停时或标题画面）', kInfo: '朗读当前局势', close: '按任意键关闭',
+    options: '选项', optionsKey: '选项 {O}', optLanguage: '语言', optMotion: '动态效果', motionAuto: '跟随系统', motionLess: '减少', motionFull: '完整', optGlow: '光晕', optSound: '声音', on: '开', off: '关', optLog: '日志', showLog: '显示', saveLog: '保存为文件', logSays: '最近发生的事情。除非你主动分享，否则只留在这台电脑上。', back: '按 {Esc} 返回',
+    broken: '出错了。你的游戏已保存，详情请看选项中的日志。', lostGraphics: '画面中断了一下', no3d: '无法显示 3D', no3dSays: '本游戏需要 WebGL，但浏览器无法在这台电脑上启动它。',
   },
 };
 for (const [lang, words] of Object.entries(SHARED_WORDS)) WORDS[lang] = { ...words, ...WORDS[lang] };
@@ -408,6 +461,11 @@ const saved = {
   remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
 };
 
+// A browser may go on reporting the language it was first opened in; Intl follows the desktop's.
+const LANG = pickLanguage(WORDS, [saved.get('lang', null), Intl.DateTimeFormat().resolvedOptions().locale, ...navigator.languages].filter(Boolean)), say = speaker(WORDS, LANG);
+const tagOf = lang => lang === 'zh' ? 'zh-CN' : lang;      // for the page: it picks the shapes of the letters, and the reader's voice
+document.documentElement.lang = tagOf(LANG);
+
 // Seeded randomness, so #seed=1 plays the same round on every run.
 const FIXED_SEED = launchParam('seed') !== null;
 let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
@@ -425,7 +483,7 @@ try {
 } catch (error) {
   for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
   document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1></h1><p></p><p class="dim"></p></div></div>');
-  const text = speaker(WORDS, pickLanguage(WORDS, navigator.languages)), box = document.querySelector('.screen > div').children; box[0].textContent = text('no3d'); box[1].textContent = text('no3dSays');
+  const box = document.querySelector('.screen > div').children; box[0].textContent = say('no3d'); box[1].textContent = say('no3dSays');
   document.querySelector('.screen .dim').textContent = error.message;
   addEventListener('keydown', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -509,12 +567,17 @@ addEventListener('click', () => _unlockSound());
 addEventListener('keyup', event => _held.delete(event.code));
 addEventListener('blur', () => _held.clear());
 
-// A gamepad presses the keys PAD gives for its buttons, and the arrows for its stick.
-let _padHeld = new Set();
+// A gamepad presses the keys PAD gives for its buttons, and the arrows for its stick. On the screens around the
+// game it goes from button to button instead: see _menu in aid.js. What is held as one gives way to the other
+// counts as held, not as pressed: the A that starts a round is not its first move.
+let _padHeld = new Set(), _padMenu = true;
 function _readPad() {
   let pads = []; try { pads = [...navigator.getGamepads()]; } catch {}
-  const now = padKeys(pads, { 0: 'Space', 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', ...PAD });
-  for (const key of now) { if (!_padHeld.has(key)) { _pressed.add(key); _stepPressed.add(key); } _held.set(`pad ${key}`, key); }
+  const menu = state !== 'playing', fixed = { 9: 'Escape', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
+  const now = padKeys(pads, menu ? { ...PAD, ...fixed, 0: 'press', 1: 'back' } : { 0: 'Space', ...fixed, ...PAD }), fresh = menu === _padMenu ? [...now].filter(key => !_padHeld.has(key)) : [];
+  _padMenu = menu;
+  if (menu) fresh.forEach(_menu); else for (const key of fresh) { _pressed.add(key); _stepPressed.add(key); }
+  for (const key of now) _held.set(`pad ${key}`, key);
   for (const key of _padHeld) if (!now.has(key)) _held.delete(`pad ${key}`);
   _padHeld = now;
 }
@@ -582,9 +645,10 @@ let _helpFrom = 'title';
 // ---- For everyone: languages, options, screen readers, and when something breaks -----------------
 const comfort = { motion: 'auto', glow: true, ...saved.get('comfort', {}) }, _still = matchMedia('(prefers-reduced-motion: reduce)');
 const calm = () => comfort.motion === 'auto' ? _still.matches : comfort.motion === 'less';
-// A browser may go on reporting the language it was first opened in; Intl follows the desktop's.
-const LANG = pickLanguage(WORDS, [saved.get('lang', null), Intl.DateTimeFormat().resolvedOptions().locale, ...navigator.languages].filter(Boolean)), say = speaker(WORDS, LANG);
-document.documentElement.lang = LANG;
+
+// The fonts. FACE is for text drawn on a canvas too. HAN is named only for Chinese, so nothing else looks different:
+// without it a computer may choose Japanese shapes, or an old bitmap font. In a font list of its own, a game adds it before the last.
+const HAN = '"Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei"', _face = han => `ui-monospace, "JetBrainsMono Nerd Font", ${han ? `${HAN}, ` : ''}monospace, sans-serif`, FACE = _face(LANG === 'zh');
 
 // Texts name keys as {Space}, and those show as keys. Other gaps are filled in as usual.
 const _KEY = /\{(Space|Esc|← →|\?|[A-Z])\}/;
@@ -598,14 +662,18 @@ const put_ = (id, text) => { if ($(id).textContent !== text) $(id).textContent =
   root.setProperty('--text', text); root.setProperty('--bright', readable(accent, ground, 4.5)); root.setProperty('--soft', readable(blend(foreground, ground, 0.35), ground, 4.5)); root.setProperty('--edge', readable(blend(foreground, ground, 0.6), ground, 3));
   for (const name of ['red', 'orange', 'yellow', 'green']) root.setProperty(`--${name}-text`, readable(PALETTE[name], ground, 4.5));
   const style = document.createElement('style'); style.textContent = `
-    body { color: var(--text); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace, sans-serif; } .key, .screen h1, button b { color: var(--bright); } .dim { color: var(--soft); }
+    body { color: var(--text); font-family: ${FACE}; } .key, .screen h1, button b { color: var(--bright); } .dim { color: var(--soft); }
     button { color: var(--text); border-color: var(--edge); } .row, #hud, #panel { flex-wrap: wrap; } .screen { overflow: auto; } .screen > div { margin: auto; max-width: min(92vw, 1000px); box-sizing: border-box; outline: none; }
-    :focus-visible { outline: 3px solid var(--bright); outline-offset: 2px; } button.plain { background: none; border: none; padding: 4px 10px; font-size: 18px; } .away { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    #options .row { align-items: center; justify-content: flex-start; margin: 10px 0; } #options .row > span { width: 7.5em; text-align: right; margin-inline-end: 8px; } #log { width: min(80vw, 860px); height: 34vh; font: 13px monospace; background: var(--background); color: var(--text); pointer-events: auto; }
+    :focus-visible, .by-pad .screen :is(button, select, input, textarea, a):focus { outline: 3px solid var(--bright); outline-offset: 2px; } button.plain { background: none; border: none; padding: 4px 10px; font-size: 18px; } .away { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #options .row { align-items: center; justify-content: flex-start; margin: 10px 0; padding-left: calc(7.5em + 18px); } #options .row > span { width: 7.5em; margin-left: calc(-7.5em - 18px); text-align: right; margin-inline-end: 8px; } #log { width: min(80vw, 860px); height: 34vh; font: 13px monospace; background: var(--background); color: var(--text); pointer-events: auto; }
+    /* Chinese may break after any letter: short labels stay whole, and no line is left with one letter. */
+    button:lang(zh) { font-family: ${_face(true)}; } :is(h1, h2, button, td.key, .row > span, #hud > span):lang(zh) { word-break: keep-all; overflow-wrap: break-word; } :is(p, td):lang(zh) { text-wrap: pretty; }
     @media (max-height: 640px) { .screen > div { padding: 12px 24px; } .screen h1 { font-size: 34px; margin-bottom: 4px; } .screen p, button { font-size: 15px; } .row { margin: 5px 0 !important; } }
+    @media (max-height: 420px) { .screen > div { padding: 6px 16px; max-width: 97vw; } .screen h1 { font-size: 26px; margin: 0 !important; } .screen p, button, button.plain, #help table { font-size: 13px; } .screen p { margin: 2px 0 !important; } button { padding: 3px 10px; } button.plain { padding: 1px 8px; } .row { margin: 4px 0 !important; gap: 6px; } #options .row { gap: 6px 10px; font-size: 13px; } #help table { margin: 2px auto; border-spacing: 14px 1px; } }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }`; document.head.append(style);
   document.body.insertAdjacentHTML('beforeend', '<div id="live" class="away" aria-live="polite" aria-atomic="true"></div><div id="alert" class="away" aria-live="assertive" aria-atomic="true"></div><div id="mirror" class="away" role="group"></div><div id="options" class="screen"><div><h1 data-say="options"></h1><div id="settings"></div><p id="log-says" class="dim" data-say="logSays" hidden></p><textarea id="log" readonly hidden></textarea><p class="dim" data-say="back"></p></div></div>');
 }
+if (!document.querySelector('#over [data-say="optionsKey"]')) $('again').insertAdjacentHTML('afterend', '<p><button id="to-options-end" class="plain" data-say="optionsKey"></button></p>');
 const SCREENS = ['title', 'paused', 'over', 'help', 'options'];
 for (const id of SCREENS) { const box = $(id).firstElementChild, head = box.querySelector('h1'); head.id ||= `${id}-name`; box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', head.id); }
 $('over').firstElementChild.setAttribute('aria-describedby', 'over-detail'); $('log').setAttribute('aria-label', say('optLog')); renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -618,7 +686,7 @@ function _attend() {
 }
 
 // tell: read out when there is a pause. urge: read out at once, for the answer to a key.
-const _polite = caller(0.5), _urgent = caller(0.05), tell = text => _polite.say(text), urge = text => _urgent.say(text);
+const _polite = caller(0.5, LANG), _urgent = caller(0.05, LANG), tell = text => _polite.say(text), urge = text => _urgent.say(text);
 function _announce(dt) { for (const [voice, id] of [[_polite, 'live'], [_urgent, 'alert']]) { const text = voice.next(dt); if (text) $(id).textContent = text; } }
 
 // The board again as buttons, for screen readers: name says what it is, cells what is on each spot. Arrow keys
@@ -634,16 +702,16 @@ function mirror(name, cells, at, press) {
 function _aimed() { $('mirror').children[_spot]?.focus({ preventScroll: true }); }
 
 // Options, from the title, the pause screen and the end.
-let _optionsFrom = 'title';
+let _optionsFrom = 'title', _optionsBy = null;
 function _setting(name, choices, at, act) {
   const row = document.createElement('div'), label = document.createElement('span'); row.className = 'row'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', name); label.textContent = name; row.append(label);
   choices.forEach((text, n) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { act(n); mark(n); }; row.append(b); });
-  const mark = on => [...row.querySelectorAll('button')].forEach((b, n) => { b.classList.toggle('on', n === on); if (on >= 0) b.setAttribute('aria-pressed', n === on); }); mark(at); $('settings').append(row);
+  const mark = on => [...row.querySelectorAll('button')].forEach((b, n) => { b.classList.toggle('on', n === on); if (on >= 0) b.setAttribute('aria-pressed', n === on); }); mark(at); $('settings').append(row); return row;
 }
 const _comfortable = (key, value) => { comfort[key] = value; saved.set('comfort', comfort); };
 function openOptions() {
-  _optionsFrom = state; $('settings').replaceChildren(); $('log').hidden = $('log-says').hidden = true; const langs = Object.keys(SHARED_WORDS);
-  _setting(say('optLanguage'), [say('auto'), ...langs.map(l => SHARED_WORDS[l].language)], langs.indexOf(saved.get('lang', null)) + 1, n => { if (n) saved.set('lang', langs[n - 1]); else saved.remove('lang'); location.reload(); });
+  _optionsFrom = state; _optionsBy = document.activeElement; $('settings').replaceChildren(); $('log').hidden = $('log-says').hidden = true; const langs = Object.keys(SHARED_WORDS);
+  const names = _setting(say('optLanguage'), [say('auto'), ...langs.map(l => SHARED_WORDS[l].language)], langs.indexOf(saved.get('lang', null)) + 1, n => { if (n) saved.set('lang', langs[n - 1]); else saved.remove('lang'); location.reload(); }); langs.forEach((l, i) => { names.querySelectorAll('button')[i + 1].lang = tagOf(l); });
   _setting(say('optMotion'), [say('motionAuto'), say('motionLess'), say('motionFull')], ['auto', 'less', 'full'].indexOf(comfort.motion), n => _comfortable('motion', ['auto', 'less', 'full'][n]));
   if (PALETTE.mode === 'dark') _setting(say('optGlow'), [say('on'), say('off')], comfort.glow ? 0 : 1, n => _comfortable('glow', n === 0));
   _setting(say('optSound'), [say('on'), say('off')], _muted ? 1 : 0, n => { _muted = n === 1; saved.set('muted', _muted); });
@@ -651,9 +719,24 @@ function openOptions() {
   _setting(say('optLog'), [say('showLog'), say('saveLog')], -1, n => { const text = _report(); if (!n) { $('log').hidden = $('log-says').hidden = false; $('log').value = text; $('log').focus(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = `${NAME}-log.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
   show('options');
 }
-function closeOptions() { show(_optionsFrom); }
+function closeOptions() { show(_optionsFrom); if (_optionsBy?.isConnected) _optionsBy.focus(); }
 $('options').addEventListener('keydown', event => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]; if (!by || event.target.id === 'log') return; const all = [...$('settings').querySelectorAll('button')], i = all.indexOf(document.activeElement); all[(i + by + all.length) % all.length].focus(); });
-for (const [id, act] of [['begin', () => startRound()], ['resume', () => startRound()], ['again', () => startRound()], ['go-on', () => show('playing')], ['leave', () => history.back()], ['to-options', () => openOptions()], ['to-options-too', () => openOptions()]]) if ($(id)) $(id).onclick = act;
+for (const [id, act] of [['begin', () => startRound()], ['resume', () => startRound()], ['again', () => startRound()], ['go-on', () => show('playing')], ['leave', () => history.back()], ['to-options', () => openOptions()], ['to-options-too', () => openOptions()], ['to-options-end', () => openOptions()]]) if ($(id)) $(id).onclick = act;
+
+// The screens with a gamepad: the stick or the cross moves the focus, A presses, B goes back. With nothing chosen, A
+// does what Space does, or goes on from a pause. Start and the buttons in PAD do what they do for keys.
+function _menu(key) {
+  const items = [...document.querySelectorAll('.screen.show :is(button, select, input, textarea, a[href])')].filter(e => !e.disabled && e.getClientRects().length), at = items.indexOf(document.activeElement);
+  document.body.classList.add('by-pad');
+  if (key === 'back') { if (state === 'options') closeOptions(); else if (state === 'help') show(_helpFrom); else if (state === 'paused') show('playing'); else if (state === 'title' && history.length > 1) history.back(); return; }
+  if (key.startsWith('Arrow') && items.length) return items[toward(items.map(e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), at, key)].focus();
+  if (key === 'press' && at >= 0) return items[at].click();
+  if (key === 'press' && state === 'paused' && $('go-on')) return $('go-on').click();
+  _pressed.add(key === 'press' ? 'Space' : key);
+}
+for (const type of ['keydown', 'pointerdown']) addEventListener(type, () => document.body.classList.remove('by-pad'), true);
+// A screen taller than the window scrolls with the wheel too, wherever the pointer is.
+addEventListener('wheel', event => { const open = document.querySelector('.screen.show'); if (open && !open.contains(event.target)) open.scrollBy(0, event.deltaY); }, { passive: true });
 
 // When something breaks the player is told, once, and the game goes on if it can.
 const _before = saved.get('log', []), _faults = new Set();
@@ -728,7 +811,8 @@ const SAUCER = { x: CX, z: -2.7 };
 const across = x => 2 * CX - x;
 const { lerp, clamp, damp } = THREE.MathUtils;
 const DARK = PALETTE.mode === 'dark';
-const SERIF = 'Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif';
+const SERIF = 'Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", ' + (LANG === 'zh' ? `${HAN}, ` : '') + 'serif';
+const ZH = LANG === 'zh';                   // few letters, each wide and full of strokes: they are drawn larger
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const css = color => '#' + new THREE.Color(color).getHexString();
 
@@ -957,8 +1041,9 @@ function paintPlayfield() {
   const word = (text, x, z, size, room) => {
     c.save(); c.translate(X(x), Z(z)); c.font = `900 ${size}px ${SERIF}`; c.font = `900 ${Math.min(size, Math.floor(size * room / c.measureText(text).width))}px ${SERIF}`; c.lineWidth = 9; c.strokeStyle = css(paper); c.strokeText(text, 0, 0); c.fillStyle = css(PALETTE.foreground); c.fillText(text, 0, 0); c.restore();
   };
-  word(tale('left'), -2.75, 0.55, 36, 215); word(tale('right'), 2.85, 0.55, 36, 215); word(tale('hole'), CX, -0.17, 36, 210);
-  word(tale('bonus'), CX, 6.72, 36, 330); word(tale('saver'), CX, 9.2, 32, 260);
+  const big = ZH ? 1.4 : 1;
+  word(tale('left'), -2.75, 0.55, 36 * big, 215); word(tale('right'), 2.85, 0.55, 36 * big, 215); word(tale('hole'), CX, -0.17, 36 * big, 210);
+  word(tale('bonus'), CX, 6.72, 36 * big, 330); word(tale('saver'), CX, 9.2, 32 * big, 260);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
   return texture;
@@ -1066,6 +1151,7 @@ function label(text, w, h, color, size) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true }));
 }
 
+const FINE = LANG === 'zh' ? 1.5 : 1;      // Chinese strokes need more dots than the display's 160 by 40
 function buildBackbox() {
   const box = new THREE.Group();
   box.position.set(0.55, 1.1, -11.9); box.rotation.x = -0.62;
@@ -1073,14 +1159,14 @@ function buildBackbox() {
   add(new THREE.BoxGeometry(12.3, 4.7, 0.1), M.dark, 0, 2.6, 0, box);
   for (const x of [-6.3, 6.3]) add(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 12), M.gold, x, 2.6, 0.02, box);
   // The dot-matrix display: a tiny canvas, seen through a mask with a round hole for each dot.
-  const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 40;
+  const canvas = document.createElement('canvas'); canvas.width = 160 * FINE; canvas.height = 40 * FINE;
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter; texture.minFilter = THREE.LinearFilter; texture.generateMipmaps = false; texture.colorSpace = THREE.SRGBColorSpace;
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 2.9), new THREE.MeshBasicMaterial({ map: texture }));
   screen.position.set(0, 1.65, 0.07); box.add(screen);
   const hole = document.createElement('canvas'); hole.width = hole.height = 16;
   const h = hole.getContext('2d'); h.fillStyle = '#000'; h.fillRect(0, 0, 16, 16); h.globalCompositeOperation = 'destination-out'; h.beginPath(); h.arc(8, 8, 7, 0, TAU); h.fill();
-  const mask = new THREE.CanvasTexture(hole); mask.wrapS = mask.wrapT = THREE.RepeatWrapping; mask.repeat.set(160, 40);
+  const mask = new THREE.CanvasTexture(hole); mask.wrapS = mask.wrapT = THREE.RepeatWrapping; mask.repeat.set(160 * FINE, 40 * FINE);
   const grille = new THREE.Mesh(screen.geometry, new THREE.MeshBasicMaterial({ map: mask, transparent: true, opacity: 0.75 }));
   grille.position.set(0, 1.65, 0.085); box.add(grille);
   scene.add(box);
@@ -1296,7 +1382,7 @@ function applyTale(index) {
     const loose = new Set([T.sword, ...T.eyes.flatMap(e => [e.iris, e.pupil])]); T.group.traverse(o => { if (o.material?.vertexColors) loose.add(o); }); fuse(T.group, loose);
     const logo = label(tale('name'), 11.5, 1.7, mix(PALETTE.yellow, '#ffffff', 0.35), 124); logo.position.set(0, 4.05, 0.1); dmd.box.add(logo);
     const art = new THREE.Mesh(new THREE.PlaneGeometry(12.3, 1.8), new THREE.MeshBasicMaterial({ map: skyline() })); art.position.set(0, 4.05, 0.07); dmd.box.add(art);
-    const sign = label(tale('apron'), 8.4, 0.7, mix(PALETTE.yellow, '#ffffff', 0.25), 46); sign.rotation.x = -Math.PI / 2; sign.position.set(CX, 0.965, 10.25); scene.add(sign);
+    const sign = label(tale('apron'), 8.4, 0.7, mix(PALETTE.yellow, '#ffffff', 0.25), ZH ? 54 : 46); sign.rotation.x = -Math.PI / 2; sign.position.set(CX, 0.965, 10.25); scene.add(sign);
     T.parts = [T.group, logo, art, sign];
   }
   for (const other of TALES) for (const part of other.parts ?? []) part.visible = other === T;
@@ -1305,7 +1391,7 @@ function applyTale(index) {
   M.body.color.copy(mix(PALETTE.background, DARK ? T.deck : PALETTE.foreground, DARK ? 0.12 : 0.25));
   $('tale-name').textContent = tale('name'); $('tale-goal').textContent = tale('goal');
   for (const button of document.querySelectorAll('.tales button')) { const on = +button.dataset.tale === TALES.indexOf(T); button.classList.toggle('on', on); button.setAttribute('aria-pressed', on); }
-  if (g.ball) tell(`${tale('name')}. ${tale('goal')}`);
+  if (g.ball) tell(sentences([tale('name'), tale('goal')], LANG));
 }
 for (const row of document.querySelectorAll('.tales')) TALES.forEach((tale, i) => {
   const button = document.createElement('button');
@@ -1549,7 +1635,7 @@ function resized() {
 
 // ---- Rules ---------------------------------------------------------------------------------------
 const after = (seconds, run) => timers.push({ at: time + seconds, run });
-function message(big, small = '', seconds = 1.8) { g.message = { big, small, until: time + seconds, from: time }; tell(small ? `${big}. ${small}` : big); }
+function message(big, small = '', seconds = 1.8) { g.message = { big, small, until: time + seconds, from: time }; tell(sentences([big, small], LANG)); }
 function award(points) { score += points * (g.double > 0 ? 2 : 1); }
 
 function newBall(x = LANE_X, z = REST_Z) {
@@ -1835,7 +1921,7 @@ const SPEEDS = [1, 0.8, 0.6], bestKey = () => speed ? `best${speed}` : 'best';
 let speed = SPEEDS[saved.get('speed', 0)] ? saved.get('speed', 0) : 0;
 function chooseSpeed(n) {
   speed = n % SPEEDS.length; saved.set('speed', speed); best = saved.get(bestKey(), null); $('best').textContent = best === null ? '—' : formatScore(best);
-  $('speed').textContent = `${say('speed')}: ${say(`speed${speed}`)}`; tell($('speed').textContent);
+  $('speed').textContent = `${say('speed')}${ZH ? '：' : ': '}${say(`speed${speed}`)}`; tell($('speed').textContent);
 }
 const gameOptions = setting => { if (_optionsFrom !== 'paused') setting(say('speed'), SPEEDS.map((_, n) => say(`speed${n}`)), speed, chooseSpeed); };
 function goOn() { _pressed.clear(); _stepPressed.clear(); show('playing'); }                 // the key that resumed is not a move
@@ -1999,9 +2085,12 @@ function drawDisplay(attract) {
   if ((dmd.next -= 1) > 0) return;
   dmd.next = 3;
   const { c } = dmd, amber = css(mix(mix(PALETTE.orange, PALETTE.yellow, 0.5), '#ffffff', DARK ? 0.1 : 0.4)), dim = css(mix('#000000', mix(PALETTE.orange, '#ffffff', 0.15), 0.72));
+  c.setTransform(FINE, 0, 0, FINE, 0, 0);
   c.fillStyle = css(mix('#000000', PALETTE.orange, 0.018)); c.fillRect(0, 0, 160, 40);
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  const text = (string, y, size, color) => { c.font = `900 ${size}px ui-monospace, monospace`; const wide = c.measureText(string).width; if (wide > 170) c.font = `900 ${Math.max(9, size * 170 / wide)}px ui-monospace, monospace`; c.fillStyle = color; c.fillText(string, 80, y, 154); };
+  const face = `ui-monospace, ${ZH ? `${HAN}, ` : ''}monospace`;
+  // Chinese: never under 13 dots high (before FINE), and the two lines a little further apart to make room.
+  const text = (string, y, size, color) => { if (ZH) { if (size >= 10 && size < 14) size = 14; y = y > 28 ? 32 : y === 9 ? 10 : y === 15 ? 13 : y; } c.font = `900 ${size}px ${face}`; const wide = c.measureText(string).width; if (wide > 170) c.font = `900 ${Math.max(9, size * 170 / wide)}px ${face}`; c.fillStyle = color; c.fillText(string, 80, y, 154); };
   const m = g.message;
   if (attract) {
     const page = Math.floor(clock / 2.5) % 3;
@@ -2024,7 +2113,7 @@ function drawDisplay(attract) {
 
 let panelText = '';
 const aimNow = () => g.multiball ? (g.superLit ? say('goalWin', { hole: tale('holeLong'), win: tale('winGoal') }) : say('goalRamps')) : g.lockLit ? say(g.locked === 2 ? 'goalMulti' : 'goalLock', { hole: tale('holeLong') }) : say('goalBreak', { gate: tale('gate') });
-const standing = () => [say('points', { score: formatScore(score) }), `${say('rowBall')} ${say('ofThree', { n: g.ball })}`, `${say('rowLocked')} ${g.locked}`, aimNow()].join('. ');
+const standing = () => sentences([say('points', { score: formatScore(score) }), `${say('rowBall')}${ZH ? '' : ' '}${say('ofThree', { n: g.ball })}`, `${say('rowLocked')} ${g.locked}`, aimNow()], LANG);
 function drawPanel() {
   const down = drops.core.filter(t => t.down).length, volts = drops.volt.filter(t => t.down).length;
   const goal = aimNow(), rows = [[say('rowBall'), `${say('ofThree', { n: g.ball })}${g.extra ? ' +1' : ''}`], [tale('gate'), g.lockLit ? say('lockLit') : `${down} / 3`], [say('rowLocked'), g.multiball ? say('rowMulti') : `${g.locked} / 2`], [tale('double'), g.double > 0 ? say('x2for', { n: Math.ceil(g.double) }) : `${volts} / 3`], [say('rowBonus'), `x${g.bonusX}`], [say('rowJackpot'), formatScore(g.jackpotValue)]];
@@ -2081,7 +2170,9 @@ function _frame(dt) {
 
   if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
   if (state === 'help') {
-    if (_pressed.size || wasClicked(0)) show(_helpFrom);
+    const way = (_pressed.has('ArrowDown') ? 1 : 0) - (_pressed.has('ArrowUp') ? 1 : 0);
+    if (way && $('help').scrollHeight > $('help').clientHeight + 1) $('help').scrollBy(0, way * 100);       // more than fits: these keys read on
+    else if (_pressed.size || wasClicked(0)) show(_helpFrom);
   } else if (state === 'options') {
     if (wasPressed('pause') || wasPressed('options')) closeOptions();
   } else if (wasPressed('options') && state !== 'playing') {
