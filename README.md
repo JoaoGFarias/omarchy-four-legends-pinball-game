@@ -28,6 +28,8 @@ It then appears in Game Vibes as **Four Legends Pinball**.
 | M | Sound on or off |
 | ? | Help |
 
+With a gamepad, the stick or the cross stands for the arrows. The bumpers or triggers are the flippers, A pulls the plunger, B nudges, Start pauses.
+
 ## For everyone
 
 - English, Portuguese, Spanish, French and German. It follows your system, or choose in the options. The translations were made by an AI and no native speaker has checked them yet, so corrections are welcome.
