@@ -1,4 +1,3 @@
-document.documentElement.style.setProperty('--gold', readable(PALETTE.yellow, PALETTE.background, 4.5));
 // =============================================================================
 // THE GAME — Four Legends, one pinball table told four ways. x runs right, z runs down the table toward the player,
 // y is up. Balls move in 2D against the colliders, or in 1D along a ramp's rail.
