@@ -53,4 +53,4 @@ async () => {
   key('Escape');
   out.escGoesOn = await is('playing');
   return JSON.stringify({ ok: Object.values(out).every(Boolean), out });
-};
+}

@@ -52,4 +52,4 @@ async () => {
   const best = JSON.parse(localStorage.getItem(`omarchy-game:${T.name}:best`));
   if (best !== Math.max(...out.map(r => r.score))) errs.push(`kept ${best} as best`);
   return JSON.stringify({ ok: !errs.length, out, errs: errs.slice(0, 5) });
-};
+}
