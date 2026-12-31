@@ -12,7 +12,9 @@ async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); for (let i
         for (const b of T.balls) if (![b.x, b.z, b.vx, b.vz].every(Number.isFinite) || Math.abs(b.x) > 7.5 || b.z < -11.5 || b.z > 12) errs.push(`a ball left the table at ${b.x}, ${b.z}`);
       }); if (errs.length || performance.now() - began > 9000) break;
     }
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowDown']) T.hold(key, false); out.push({ seconds: Math.round(steps / 120), score: Math.round(T.score), balls: most }); if (errs.length || T.state === 'playing') break; await wait(60);
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowDown']) T.hold(key, false);
+    if (T.state === 'playing' && !errs.length) T.end();      // this player can last longer than the test waits: the round is ended for it, so that its best is kept
+    out.push({ seconds: Math.round(steps / 120), score: Math.round(T.score), balls: most }); if (errs.length || T.state === 'playing') break; await wait(60);
   }
   if (out.length < 4 || !out.every(r => r.score > 1000)) errs.push('a round went wrong'); const best = JSON.parse(localStorage.getItem(`omarchy-game:${T.name}:best`)); if (best !== Math.max(...out.map(r => r.score))) errs.push(`kept ${best} as best`);
   return JSON.stringify({ ok: !errs.length, out, errs: errs.slice(0, 5) }); }
