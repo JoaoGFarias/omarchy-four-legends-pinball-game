@@ -21,7 +21,7 @@ It then appears in Game Vibes as **Four Legends Pinball**.
 | Space / ↓ | Hold to pull the plunger, release to launch |
 | ↑ / W | Nudge (too often tilts the table) |
 | Esc / P | Pause |
-| G | New game, while paused |
+| G | New game, while paused (press twice) |
 | S | Speed, on the title |
 | I | Read out the score and what to aim for |
 | O | Options, when paused or on the title |

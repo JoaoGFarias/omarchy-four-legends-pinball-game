@@ -2,7 +2,7 @@
 const WORDS = {
   en: {
     game: 'FOUR LEGENDS PINBALL', begin: 'Press {Space} to start', how: '{← →} flippers · hold and release {Space} to launch · ↑ nudge', keysTitle: '1 to 4 legend · {S} speed · {?} controls',
-    pick: 'Pick a legend, then continue or start over', resumeKey: '{Space} Continue, keep score', giveUp: '{G} New game from zero', speed: 'Speed', speed0: 'Full', speed1: 'Slower', speed2: 'Slowest', kFlip: 'Left and right flipper',
+    pick: 'Pick a legend, then continue or start over', resumeKey: '{Space} Continue, keep score', giveUp: '{G} New game from zero', giveUpSure: 'Press {G} again: new game from zero', speed: 'Speed', speed0: 'Full', speed1: 'Slower', speed2: 'Slowest', kFlip: 'Left and right flipper',
     kFlipKeys: '← → / A D / Shift', kLaunchKeys: 'Space / ↓', kLaunch: 'Hold to pull the plunger, release to launch', kNudge: 'Nudge the table; too often tilts it', kTale: 'Choose a legend; mid-round, then continue or start over',
     kGiveUp: 'New game, while paused', kSpeed: 'Speed, on the title', gameOver: 'GAME OVER', press: 'PRESS SPACE', bestScore: 'BEST SCORE', lock3: 'LOCK 3 BALLS', hold: 'HOLD SPACE, RELEASE', ramps: 'SHOOT THE RAMPS',
     shoot: 'SHOOT: {hole}', status: 'BALL {n}  BONUS X{x}', broken_: 'BROKEN - LOCK: {hole}', broken: 'Something went wrong. The log in the options says more.', double: 'ALL SCORES X2', jackpot: 'JACKPOT', superLit: 'SUPER JACKPOT',
@@ -26,7 +26,7 @@ const WORDS = {
   },
   pt: {
     game: 'PINBALL DAS QUATRO LENDAS', begin: 'Pressione {Space} para começar', how: '{← →} palhetas · segure e solte {Space} para lançar · ↑ empurra a mesa', keysTitle: '1 a 4 lenda · {S} velocidade · {?} controles',
-    pick: 'Escolha uma lenda, depois continue ou recomece', resumeKey: '{Space} Continuar, manter os pontos', giveUp: '{G} Novo jogo do zero', speed: 'Velocidade', speed0: 'Normal', speed1: 'Mais lenta', speed2: 'Bem lenta',
+    pick: 'Escolha uma lenda, depois continue ou recomece', resumeKey: '{Space} Continuar, manter os pontos', giveUp: '{G} Novo jogo do zero', giveUpSure: 'Pressione {G} de novo: novo jogo do zero', speed: 'Velocidade', speed0: 'Normal', speed1: 'Mais lenta', speed2: 'Bem lenta',
     kFlip: 'Palheta esquerda e direita', kFlipKeys: '← → / A D / Shift', kLaunchKeys: 'Espaço / ↓', kLaunch: 'Segure para puxar o lançador, solte para lançar', kNudge: 'Empurrar a mesa; demais dá falta',
     kTale: 'Escolher uma lenda; no meio do jogo, depois continue ou recomece', kGiveUp: 'Novo jogo, na pausa', kSpeed: 'Velocidade, no início', gameOver: 'FIM DE JOGO', press: 'APERTE ESPAÇO', bestScore: 'RECORDE',
     lock3: 'PRENDA 3 BOLAS', hold: 'SEGURE ESPAÇO, SOLTE', ramps: 'ACERTE AS RAMPAS', shoot: 'ACERTE: {hole}', status: 'BOLA {n}  BÔNUS X{x}', broken_: 'ABERTO - PRENDA: {hole}',
@@ -51,7 +51,7 @@ const WORDS = {
   },
   es: {
     game: 'PINBALL DE LAS CUATRO LEYENDAS', begin: 'Pulsa {Space} para empezar', how: '{← →} palas · mantén y suelta {Space} para lanzar · ↑ empuja la mesa', keysTitle: '1 a 4 leyenda · {S} velocidad · {?} controles',
-    pick: 'Elige una leyenda y sigue o empieza de nuevo', resumeKey: '{Space} Seguir, conservar los puntos', giveUp: '{G} Partida nueva desde cero', speed: 'Velocidad', speed0: 'Normal', speed1: 'Más lenta', speed2: 'Muy lenta',
+    pick: 'Elige una leyenda y sigue o empieza de nuevo', resumeKey: '{Space} Seguir, conservar los puntos', giveUp: '{G} Partida nueva desde cero', giveUpSure: 'Pulsa {G} otra vez: partida nueva desde cero', speed: 'Velocidad', speed0: 'Normal', speed1: 'Más lenta', speed2: 'Muy lenta',
     kFlip: 'Pala izquierda y derecha', kFlipKeys: '← → / A D / Mayús', kLaunchKeys: 'Espacio / ↓', kLaunch: 'Mantén para tirar del lanzador, suelta para lanzar', kNudge: 'Empujar la mesa; demasiado da falta',
     kTale: 'Elegir una leyenda; a media partida, luego sigue o empieza', kGiveUp: 'Partida nueva, en la pausa', kSpeed: 'Velocidad, al inicio', gameOver: 'FIN DEL JUEGO', press: 'PULSA ESPACIO', bestScore: 'RÉCORD',
     lock3: 'ATRAPA 3 BOLAS', hold: 'MANTÉN ESPACIO, SUELTA', ramps: 'TIRA A LAS RAMPAS', shoot: 'TIRA: {hole}', status: 'BOLA {n}  BONUS X{x}', broken_: 'ROTA - ATRAPA: {hole}',
@@ -77,7 +77,7 @@ const WORDS = {
   },
   fr: {
     game: 'FLIPPER DES QUATRE LÉGENDES', begin: 'Appuyez sur {Space} pour commencer', how: '{← →} batteurs · maintenez puis relâchez {Space} pour lancer · ↑ secoue', keysTitle: '1 à 4 légende · {S} vitesse · {?} commandes',
-    pick: 'Choisissez une légende, puis reprenez ou recommencez', resumeKey: '{Space} Reprendre, garder le score', giveUp: '{G} Nouvelle partie à zéro', speed: 'Vitesse', speed0: 'Normale', speed1: 'Plus lente', speed2: 'Très lente',
+    pick: 'Choisissez une légende, puis reprenez ou recommencez', resumeKey: '{Space} Reprendre, garder le score', giveUp: '{G} Nouvelle partie à zéro', giveUpSure: 'Appuyez encore sur {G} : nouvelle partie à zéro', speed: 'Vitesse', speed0: 'Normale', speed1: 'Plus lente', speed2: 'Très lente',
     kFlip: 'Batteur gauche et droit', kFlipKeys: '← → / A D / Maj', kLaunchKeys: 'Espace / ↓', kLaunch: 'Maintenez pour tirer le lanceur, relâchez pour lancer', kNudge: 'Secouer la table ; trop souvent fait tilt',
     kTale: 'Choisir une légende ; en cours de partie, puis reprendre ou recommencer', kGiveUp: 'Nouvelle partie, en pause', kSpeed: 'Vitesse, à l’accueil', gameOver: 'FIN DE PARTIE', press: 'APPUYEZ : ESPACE', bestScore: 'RECORD',
     lock3: 'BLOQUEZ 3 BILLES', hold: 'TENEZ ESPACE, LÂCHEZ', ramps: 'VISEZ LES RAMPES', shoot: 'VISEZ : {hole}', status: 'BILLE {n}  BONUS X{x}', broken_: 'BRISÉ - BLOQUEZ : {hole}',
@@ -103,7 +103,7 @@ const WORDS = {
   },
   de: {
     game: 'FLIPPER DER VIER LEGENDEN', begin: '{Space} drücken, um zu beginnen', how: '{← →} Flipperhebel · {Space} halten und loslassen zum Abschuss · ↑ rüttelt', keysTitle: '1 bis 4 Legende · {S} Tempo · {?} Steuerung',
-    pick: 'Wähle eine Legende, dann weiter oder neu beginnen', resumeKey: '{Space} Weiter, Punkte behalten', giveUp: '{G} Neues Spiel von null', speed: 'Tempo', speed0: 'Voll', speed1: 'Langsamer', speed2: 'Am langsamsten',
+    pick: 'Wähle eine Legende, dann weiter oder neu beginnen', resumeKey: '{Space} Weiter, Punkte behalten', giveUp: '{G} Neues Spiel von null', giveUpSure: 'Noch einmal {G}: neues Spiel von null', speed: 'Tempo', speed0: 'Voll', speed1: 'Langsamer', speed2: 'Am langsamsten',
     kFlip: 'Linker und rechter Flipperhebel', kFlipKeys: '← → / A D / Umschalt', kLaunchKeys: 'Leertaste / ↓', kLaunch: 'Halten zieht den Abschuss, Loslassen schießt', kNudge: 'Am Tisch rütteln; zu oft gibt Tilt',
     kTale: 'Eine Legende wählen; mitten im Spiel, dann weiter oder neu', kGiveUp: 'Neues Spiel, in der Pause', kSpeed: 'Tempo, am Anfang', gameOver: 'SPIELENDE', press: 'LEERTASTE DRÜCKEN', bestScore: 'REKORD',
     lock3: '3 KUGELN SPERREN', hold: 'LEERTASTE HALTEN, LOS', ramps: 'AUF DIE RAMPEN', shoot: 'ZIEL: {hole}', status: 'KUGEL {n}  BONUS X{x}', broken_: 'OFFEN - SPERREN: {hole}',
@@ -129,7 +129,7 @@ const WORDS = {
   },
   zh: {
     game: '四大传说弹珠台', begin: '按 {Space} 开始', how: '{← →} 挡板 · 按住再松开 {Space} 发球 · ↑ 晃台', keysTitle: '1 到 4 选传说 · {S} 速度 · {?} 操作说明',
-    pick: '选一个传说，然后继续或重新开始', resumeKey: '{Space} 继续，保留分数', giveUp: '{G} 从零开始新游戏', speed: '速度', speed0: '全速', speed1: '较慢', speed2: '最慢', kFlip: '左右挡板',
+    pick: '选一个传说，然后继续或重新开始', resumeKey: '{Space} 继续，保留分数', giveUp: '{G} 从零开始新游戏', giveUpSure: '再按一次 {G}：从零开始新游戏', speed: '速度', speed0: '全速', speed1: '较慢', speed2: '最慢', kFlip: '左右挡板',
     kFlipKeys: '← → / A D / Shift 键', kLaunchKeys: '空格 / ↓', kLaunch: '按住拉动发射杆，松开发球', kNudge: '晃动球台，晃得太多会倾斜', kTale: '选择传说；中途换选后可继续或重来',
     kGiveUp: '新游戏（暂停时）', kSpeed: '速度（标题画面）', gameOver: '游戏结束', press: '按空格键', bestScore: '最高分', lock3: '锁住 3 颗球', hold: '按住空格，松开发球', ramps: '进攻坡道',
     shoot: '瞄准：{hole}', status: '第 {n} 球  奖励 X{x}', broken_: '已攻破，锁球进{hole}', broken: '出错了。详情请看选项中的日志。', double: '全部得分 X2', jackpot: '大奖', superLit: '超级大奖',

@@ -1129,8 +1129,20 @@ function restart() {
   if (score > (best ?? 0)) { best = score; saved.set(bestKey(), best); $('best').textContent = formatScore(best); }   // giving up a round keeps its best
   startRound();
 }
-function pausedInput(key) { if (key === 'g') restart(); else if (ACTIONS.action.includes(key)) goOn(); else screenInput(key); }
-$('yield').onclick = restart; $('speed').onclick = () => chooseSpeed(speed + 1);
+// Giving up takes a second press, at least 0.4 s after the first. 5 seconds, or leaving the pause screen, takes the
+// question back. A held key or button counts for nothing.
+let givingUp = null;
+function takeBack() { if (!givingUp) return; clearTimeout(givingUp.timer); givingUp = null; fill($('yield'), 'giveUp'); }
+function sureToGiveUp() {
+  if (!givingUp) { givingUp = { at: performance.now(), timer: setTimeout(takeBack, 5000) }; fill($('yield'), 'giveUpSure'); urge(spoken('giveUpSure')); return false; }
+  if (performance.now() - givingUp.at < 400) return false;
+  takeBack(); return true;
+}
+new MutationObserver(() => $('paused').classList.contains('show') || takeBack()).observe($('paused'), { attributeFilter: ['class'] });
+$('yield').addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); });
+function giveUp() { if (sureToGiveUp()) restart(); }
+function pausedInput(key) { if (key === 'g') giveUp(); else if (ACTIONS.action.includes(key)) goOn(); else screenInput(key); }
+$('yield').onclick = giveUp; $('speed').onclick = () => chooseSpeed(speed + 1);
 addEventListener('blur', () => { if (state === 'playing') show('paused'); });               // the ball waits for whoever looked away
 
 function update(dt) {
