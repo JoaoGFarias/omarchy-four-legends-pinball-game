@@ -6,7 +6,10 @@ window.T = {
   name: NAME,
   words: WORDS[LANG],
   end: () =>
-    endRound(false, { title: tale('over'), detail: say('detail', { score: formatScore(score), ramps: g.ramps, multi: g.multiballs }) }),
+    endRound(false, {
+      title: tale('over'),
+      detail: say('detail', { score: formatScore(score), ramps: game.ramps, multi: game.multiballs }),
+    }),
   mine: () => true,
   get busy() {
     return 0;
@@ -15,7 +18,7 @@ window.T = {
     return state;
   },
   get g() {
-    return g;
+    return game;
   },
   get score() {
     return score;

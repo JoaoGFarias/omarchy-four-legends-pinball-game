@@ -2894,16 +2894,16 @@ const scrap = group => {
 // THE GAME — Four Legends, one pinball table told four ways. x runs right, z runs down the table toward the player,
 // y is up. Balls move in 2D against the colliders, or in 1D along a ramp's rail.
 // =============================================================================
-const R = 0.27; // ball radius
-const CX = 0.05; // the playfield's centre line
+const BALL_R = 0.27; // ball radius
+const CENTRE_X = 0.05; // the playfield's centre line
 const LANE_X = 5.6;
 const REST_Z = 8.6; // where a ball waits on the plunger
 const SLOPE = 17;
 const DROP = 55; // pull down the table, and straight down
 const SUBSTEPS = 8;
 const MAX_SPEED = 42;
-const SAUCER = { x: CX, z: -2.7 };
-const across = x => 2 * CX - x;
+const SAUCER = { x: CENTRE_X, z: -2.7 };
+const across = x => 2 * CENTRE_X - x;
 const { lerp, clamp, damp } = THREE.MathUtils;
 const DARK = PALETTE.mode === 'dark';
 const SERIF = 'Cinzel, "Palatino Linotype", Palatino, Georgia, "Noto Serif", ' + (LANG === 'zh' ? `${HAN}, ` : '') + 'serif';
@@ -2930,7 +2930,7 @@ let plungerMesh;
 let sparks;
 let dmd;
 let wedge;
-let g = {}; // everything about the round in progress
+let game = {}; // everything about the round in progress
 let time = 0;
 const view = { base: new THREE.Vector3(), target: new THREE.Vector3(), x: 0, z: 0 };
 
@@ -2959,9 +2959,9 @@ function bake(seconds, wave) {
 }
 
 const ring = (t, modes) => {
-  let v = 0;
-  for (const [f, a, d] of modes) v += a * Math.sin(TAU * f * t) * Math.exp(-t * d);
-  return v;
+  let sum = 0;
+  for (const [f, a, d] of modes) sum += a * Math.sin(TAU * f * t) * Math.exp(-t * d);
+  return sum;
 };
 
 const thump = (t, from, to, decay) => Math.sin(TAU * (to * t + ((from - to) * (1 - Math.exp(-t * 60))) / 60)) * Math.exp(-t * decay);
@@ -3021,7 +3021,7 @@ function audioReady() {
         ]),
     ),
     reset: bake(0.3, (t, w, h) => {
-      let v = 0;
+      let sum = 0;
       for (const [at, a] of [
         [0, 1],
         [0.05, 0.6],
@@ -3029,7 +3029,7 @@ function audioReady() {
       ])
         if (t > at) {
           const u = t - at;
-          v +=
+          sum +=
             a *
             (h * Math.exp(-u * 500) * 0.7 +
               thump(u, 200, 90, 45) +
@@ -3038,7 +3038,7 @@ function audioReady() {
                 [1900, 0.3, 90],
               ]));
         }
-      return v;
+      return sum;
     }),
     tick: bake(
       0.05,
@@ -3121,10 +3121,10 @@ function audioReady() {
         ]),
     ),
     horn: bake(1.5, t => {
-      let v = 0;
+      let sum = 0;
       for (let k = 1; k < 9; k++)
-        v += (Math.sin(TAU * 146.8 * k * t + Math.sin(t * 32) * 0.05 * k) / k) * Math.exp((-k * 0.28) / (0.25 + Math.min(1, t * 5)));
-      return v * Math.min(1, t * 14) * Math.min(1, (1.5 - t) * 2.2);
+        sum += (Math.sin(TAU * 146.8 * k * t + Math.sin(t * 32) * 0.05 * k) / k) * Math.exp((-k * 0.28) / (0.25 + Math.min(1, t * 5)));
+      return sum * Math.min(1, t * 14) * Math.min(1, (1.5 - t) * 2.2);
     }),
     drum: bake(0.7, (t, w) => w * Math.exp(-t * 130) * 0.4 + thump(t, 130, 52, 7)),
     cry: bake(
@@ -3195,11 +3195,11 @@ const metalEnv = () => {
   return texture;
 };
 
-let M;
+let surfaces;
 function materials() {
   const env = metalEnv();
   const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, ...extra });
-  M = {
+  surfaces = {
     chrome: std(mix('#ffffff', PALETTE.foreground, 0.15), { metalness: 1, roughness: 0.16, envMap: env }),
     ball: std('#ffffff', {
       metalness: 1,
@@ -3254,12 +3254,12 @@ function add(geometry, material, x = 0, y = 0, z = 0, parent = scene, shadow = t
 }
 
 function seg(ax, az, bx, bz, r = 0.08, more = {}) {
-  const c = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, ...more };
-  colliders.push(c);
-  return c;
+  const collider = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, ...more };
+  colliders.push(collider);
+  return collider;
 }
 
-function wall(ax, az, bx, bz, { r = 0.08, h = 0.62, material = M.chrome, ...more } = {}) {
+function wall(ax, az, bx, bz, { r = 0.08, h = 0.62, material = surfaces.chrome, ...more } = {}) {
   const length = Math.hypot(bx - ax, bz - az);
   const group = new THREE.Group();
   add(new THREE.BoxGeometry(length, h, r * 2), material, 0, h / 2, 0, group);
@@ -3271,9 +3271,9 @@ function wall(ax, az, bx, bz, { r = 0.08, h = 0.62, material = M.chrome, ...more
 }
 
 function post(x, z, h = 0.75, color = PALETTE.yellow) {
-  add(new THREE.CylinderGeometry(0.1, 0.1, h, 12), M.chrome, x, h / 2, z);
-  add(new THREE.TorusGeometry(0.11, 0.05, 8, 16), M.rubber, x, 0.3, z).rotation.x = Math.PI / 2;
-  add(new THREE.SphereGeometry(0.12, 12, 8), M.plastic(color), x, h, z);
+  add(new THREE.CylinderGeometry(0.1, 0.1, h, 12), surfaces.chrome, x, h / 2, z);
+  add(new THREE.TorusGeometry(0.11, 0.05, 8, 16), surfaces.rubber, x, 0.3, z).rotation.x = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.12, 12, 8), surfaces.plastic(color), x, h, z);
 }
 
 const archPoint = a => [0.55 + 5.55 * Math.cos(a), -6 - 4.5 * Math.sin(a)];
@@ -3298,14 +3298,14 @@ const RUNES = {
   '.': [[2.5, 4, 2.5, 6]],
 };
 
-function band(c, x, y, colors) {
-  c.save();
-  c.translate(x, y);
-  c.fillStyle = css(mix(PALETTE.background, '#000000', DARK ? 0.55 : 0.9));
-  c.beginPath();
-  c.arc(0, 0, 282, 0, TAU);
-  c.fill();
-  const metal = c.createLinearGradient(-270, -270, 270, 270);
+function band(ink, x, y, colors) {
+  ink.save();
+  ink.translate(x, y);
+  ink.fillStyle = css(mix(PALETTE.background, '#000000', DARK ? 0.55 : 0.9));
+  ink.beginPath();
+  ink.arc(0, 0, 282, 0, TAU);
+  ink.fill();
+  const metal = ink.createLinearGradient(-270, -270, 270, 270);
   [
     [0, 0.55],
     [0.3, 0],
@@ -3313,107 +3313,107 @@ function band(c, x, y, colors) {
     [0.72, 0.05],
     [1, -0.45],
   ].forEach(([at, t]) => metal.addColorStop(at, css(mix(colors, t < 0 ? '#000000' : '#ffffff', Math.abs(t)))));
-  c.strokeStyle = metal;
-  c.lineWidth = 66;
-  c.beginPath();
-  c.arc(0, 0, 240, 0, TAU);
-  c.stroke();
-  c.lineWidth = 4;
-  c.strokeStyle = css(mix(colors, '#000000', 0.55));
+  ink.strokeStyle = metal;
+  ink.lineWidth = 66;
+  ink.beginPath();
+  ink.arc(0, 0, 240, 0, TAU);
+  ink.stroke();
+  ink.lineWidth = 4;
+  ink.strokeStyle = css(mix(colors, '#000000', 0.55));
   for (const r of [207, 273]) {
-    c.beginPath();
-    c.arc(0, 0, r, 0, TAU);
-    c.stroke();
+    ink.beginPath();
+    ink.arc(0, 0, r, 0, TAU);
+    ink.stroke();
   }
 }
 
 const paintRing = {
-  norse(c, x, y) {
+  norse(ink, x, y) {
     // ANDVARANAUT, the ring's own name, three times over in Elder Futhark
-    band(c, x, y, PALETTE.yellow);
+    band(ink, x, y, PALETTE.yellow);
     const text = 'ANDUARANAUT.'.repeat(3);
-    c.lineWidth = 6;
-    c.strokeStyle = css(mix(PALETTE.red, '#000000', 0.45));
+    ink.lineWidth = 6;
+    ink.strokeStyle = css(mix(PALETTE.red, '#000000', 0.45));
     [...text].forEach((letter, i) => {
-      c.save();
-      c.rotate((i / text.length) * TAU);
-      c.translate(-9, -259);
+      ink.save();
+      ink.rotate((i / text.length) * TAU);
+      ink.translate(-9, -259);
       for (const stroke of RUNES[letter]) {
-        c.beginPath();
-        for (let k = 0; k < stroke.length; k += 2) c[k ? 'lineTo' : 'moveTo'](stroke[k] * 3.7, stroke[k + 1] * 3.7);
-        c.stroke();
+        ink.beginPath();
+        for (let k = 0; k < stroke.length; k += 2) ink[k ? 'lineTo' : 'moveTo'](stroke[k] * 3.7, stroke[k + 1] * 3.7);
+        ink.stroke();
       }
-      c.restore();
+      ink.restore();
     });
-    c.restore();
+    ink.restore();
   },
-  arthur(c, x, y) {
+  arthur(ink, x, y) {
     // the Round Table, with a place for each of twelve knights
-    c.save();
-    c.translate(x, y);
+    ink.save();
+    ink.translate(x, y);
     for (let i = 0; i < 24; i++) {
-      c.fillStyle = css(
+      ink.fillStyle = css(
         i % 2 ? mix(PALETTE.background, PALETTE.green, 0.5) : mix(PALETTE.background, PALETTE.foreground, DARK ? 0.65 : 0.12),
       );
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.arc(0, 0, 276, (i / 24) * TAU, ((i + 1) / 24) * TAU);
-      c.fill();
+      ink.beginPath();
+      ink.moveTo(0, 0);
+      ink.arc(0, 0, 276, (i / 24) * TAU, ((i + 1) / 24) * TAU);
+      ink.fill();
     }
-    c.lineWidth = 18;
-    c.strokeStyle = css(PALETTE.yellow);
-    c.beginPath();
-    c.arc(0, 0, 272, 0, TAU);
-    c.stroke();
+    ink.lineWidth = 18;
+    ink.strokeStyle = css(PALETTE.yellow);
+    ink.beginPath();
+    ink.arc(0, 0, 272, 0, TAU);
+    ink.stroke();
     for (let i = 0; i < 12; i++) {
-      c.save();
-      c.rotate((i / 12) * TAU);
-      c.translate(0, -232);
-      c.fillStyle = css([PALETTE.red, PALETTE.blue, PALETTE.yellow, PALETTE.magenta][i % 4]);
-      c.strokeStyle = css(mix(PALETTE.background, '#000000', 0.7));
-      c.lineWidth = 5;
-      c.beginPath();
-      c.moveTo(-18, -20);
-      c.lineTo(18, -20);
-      c.lineTo(18, 2);
-      c.quadraticCurveTo(14, 20, 0, 27);
-      c.quadraticCurveTo(-14, 20, -18, 2);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      c.restore();
+      ink.save();
+      ink.rotate((i / 12) * TAU);
+      ink.translate(0, -232);
+      ink.fillStyle = css([PALETTE.red, PALETTE.blue, PALETTE.yellow, PALETTE.magenta][i % 4]);
+      ink.strokeStyle = css(mix(PALETTE.background, '#000000', 0.7));
+      ink.lineWidth = 5;
+      ink.beginPath();
+      ink.moveTo(-18, -20);
+      ink.lineTo(18, -20);
+      ink.lineTo(18, 2);
+      ink.quadraticCurveTo(14, 20, 0, 27);
+      ink.quadraticCurveTo(-14, 20, -18, 2);
+      ink.closePath();
+      ink.fill();
+      ink.stroke();
+      ink.restore();
     }
-    c.fillStyle = css(mix(PALETTE.background, '#000000', DARK ? 0.4 : 0.8));
-    c.beginPath();
-    c.arc(0, 0, 196, 0, TAU);
-    c.fill();
-    c.lineWidth = 8;
-    c.strokeStyle = css(PALETTE.yellow);
-    c.stroke();
+    ink.fillStyle = css(mix(PALETTE.background, '#000000', DARK ? 0.4 : 0.8));
+    ink.beginPath();
+    ink.arc(0, 0, 196, 0, TAU);
+    ink.fill();
+    ink.lineWidth = 8;
+    ink.strokeStyle = css(PALETTE.yellow);
+    ink.stroke();
     for (const [r, color] of [
       [70, PALETTE.red],
       [40, mix(PALETTE.foreground, '#ffffff', 0.6)],
     ])
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * TAU;
-        c.fillStyle = css(mix(color, '#000000', 0.25));
-        c.beginPath();
-        c.arc(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7, r * 0.5, 0, TAU);
-        c.fill();
+        ink.fillStyle = css(mix(color, '#000000', 0.25));
+        ink.beginPath();
+        ink.arc(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7, r * 0.5, 0, TAU);
+        ink.fill();
       }
-    c.restore();
+    ink.restore();
   },
-  greek(c, x, y) {
+  greek(ink, x, y) {
     // a Greek key in bronze
-    band(c, x, y, PALETTE.orange);
-    c.lineWidth = 7;
-    c.lineJoin = 'miter';
-    c.strokeStyle = css(mix(PALETTE.background, '#000000', 0.6));
+    band(ink, x, y, PALETTE.orange);
+    ink.lineWidth = 7;
+    ink.lineJoin = 'miter';
+    ink.strokeStyle = css(mix(PALETTE.background, '#000000', 0.6));
     for (let i = 0; i < 24; i++) {
-      c.save();
-      c.rotate((i / 24) * TAU);
-      c.translate(0, -240);
-      c.beginPath();
+      ink.save();
+      ink.rotate((i / 24) * TAU);
+      ink.translate(0, -240);
+      ink.beginPath();
       [
         [-31, 21],
         [-24, 21],
@@ -3423,116 +3423,116 @@ const paintRing = {
         [-6, 8],
         [-6, -6],
         [8, -6],
-      ].forEach(([a, b], k) => c[k ? 'lineTo' : 'moveTo'](a, b));
-      c.moveTo(-24, 21);
-      c.lineTo(31, 21);
-      c.stroke();
-      c.restore();
+      ].forEach(([a, b], k) => ink[k ? 'lineTo' : 'moveTo'](a, b));
+      ink.moveTo(-24, 21);
+      ink.lineTo(31, 21);
+      ink.stroke();
+      ink.restore();
     }
-    c.restore();
+    ink.restore();
   },
-  beowulf(c, x, y) {
+  beowulf(ink, x, y) {
     // knotwork in steel, around dark water
-    band(c, x, y, mix(PALETTE.muted, PALETTE.foreground, 0.4));
+    band(ink, x, y, mix(PALETTE.muted, PALETTE.foreground, 0.4));
     for (const [w, color] of [
       [20, mix(PALETTE.background, '#000000', 0.6)],
       [11, null],
     ])
       for (const s of [0, 1, 2]) {
-        c.lineWidth = w;
-        c.strokeStyle = css(color ?? [PALETTE.yellow, PALETTE.red, PALETTE.cyan][s]);
-        c.beginPath();
+        ink.lineWidth = w;
+        ink.strokeStyle = css(color ?? [PALETTE.yellow, PALETTE.red, PALETTE.cyan][s]);
+        ink.beginPath();
         for (let i = 0; i <= 360; i++) {
           const a = (i / 360) * TAU;
           const r = 240 + 19 * Math.sin(a * 14 + (s * TAU) / 3);
-          c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+          ink[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
         }
-        c.stroke();
+        ink.stroke();
       }
-    c.lineWidth = 4;
+    ink.lineWidth = 4;
     for (let i = 1; i < 6; i++) {
-      c.strokeStyle = css(mix(PALETTE.background, PALETTE.cyan, 0.3));
-      c.beginPath();
-      c.ellipse(0, 30, 34 * i, 22 * i, 0, 0, TAU);
-      c.stroke();
+      ink.strokeStyle = css(mix(PALETTE.background, PALETTE.cyan, 0.3));
+      ink.beginPath();
+      ink.ellipse(0, 30, 34 * i, 22 * i, 0, 0, TAU);
+      ink.stroke();
     }
-    c.restore();
+    ink.restore();
   },
 };
 
 function paintPlayfield() {
   // 100 pixels to a unit: x from -5 to 6.1, z from -10.6 to 10.9.
   const canvas = document.createElement('canvas');
-  const c = canvas.getContext('2d');
+  const ink = canvas.getContext('2d');
   canvas.width = 1110;
   canvas.height = 2150;
-  const X = x => (x + 5) * 100;
-  const Z = z => (z + 10.6) * 100;
+  const mapX = x => (x + 5) * 100;
+  const mapZ = z => (z + 10.6) * 100;
   // An old map: the homeland at the player's end, the wild at the top.
-  const paper = mix(PALETTE.background, mix(PALETTE.yellow, T.paper, 0.55), DARK ? 0.17 : 0.3);
+  const paper = mix(PALETTE.background, mix(PALETTE.yellow, legend.paper, 0.55), DARK ? 0.17 : 0.3);
   const base = paper;
-  const ink = mix(paper, DARK ? PALETTE.yellow : '#000000', DARK ? 0.42 : 0.5);
-  const sky = c.createLinearGradient(0, 0, 0, 2150);
-  sky.addColorStop(0, css(mix(paper, T.top, 0.26)));
+  const linework = mix(paper, DARK ? PALETTE.yellow : '#000000', DARK ? 0.42 : 0.5);
+  const sky = ink.createLinearGradient(0, 0, 0, 2150);
+  sky.addColorStop(0, css(mix(paper, legend.top, 0.26)));
   sky.addColorStop(0.42, css(paper));
-  sky.addColorStop(1, css(mix(paper, T.bottom, 0.22)));
-  c.fillStyle = sky;
-  c.fillRect(0, 0, 1110, 2150);
+  sky.addColorStop(1, css(mix(paper, legend.bottom, 0.22)));
+  ink.fillStyle = sky;
+  ink.fillRect(0, 0, 1110, 2150);
   const dice = i => {
     const v = Math.sin(i * 91.7) * 43758.5;
     return v - Math.floor(v);
   };
   for (let i = 0; i < 240; i++) {
-    c.globalAlpha = 0.05;
-    c.fillStyle = i % 2 ? '#000000' : css(PALETTE.yellow);
-    c.beginPath();
-    c.ellipse(dice(i) * 1110, dice(i + 300) * 2150, 20 + dice(i + 600) * 90, 10 + dice(i + 900) * 50, i, 0, TAU);
-    c.fill();
+    ink.globalAlpha = 0.05;
+    ink.fillStyle = i % 2 ? '#000000' : css(PALETTE.yellow);
+    ink.beginPath();
+    ink.ellipse(dice(i) * 1110, dice(i + 300) * 2150, 20 + dice(i + 600) * 90, 10 + dice(i + 900) * 50, i, 0, TAU);
+    ink.fill();
   }
-  c.globalAlpha = 1;
-  c.lineCap = c.lineJoin = 'round';
+  ink.globalAlpha = 1;
+  ink.lineCap = ink.lineJoin = 'round';
   const line = (...points) => {
-    c.beginPath();
-    points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y));
+    ink.beginPath();
+    points.forEach(([x, y], i) => ink[i ? 'lineTo' : 'moveTo'](x, y));
   };
   const glyphs = {
     mountain(s) {
-      c.fillStyle = css(mix(paper, T.top, 0.25));
+      ink.fillStyle = css(mix(paper, legend.top, 0.25));
       line([-s, s * 0.7], [-s * 0.1, -s], [s, s * 0.7]);
-      c.fill();
-      c.stroke();
-      c.lineWidth = 2.5;
+      ink.fill();
+      ink.stroke();
+      ink.lineWidth = 2.5;
       for (let k = 0; k < 4; k++) {
         line([s * (0.08 + k * 0.17), -s * 0.6 + k * s * 0.3], [s * (0.02 + k * 0.17), s * 0.55]);
-        c.stroke();
+        ink.stroke();
       }
     },
     pine(s) {
-      c.fillStyle = css(mix(paper, PALETTE.green, 0.3));
+      ink.fillStyle = css(mix(paper, PALETTE.green, 0.3));
       for (const k of [0.7, 0.2, -0.3]) {
         line([-s * 0.55, s * k], [0, s * (k - 0.8)], [s * 0.55, s * k]);
-        c.closePath();
-        c.fill();
-        c.stroke();
+        ink.closePath();
+        ink.fill();
+        ink.stroke();
       }
     },
     tree() {
-      c.fillStyle = css(mix(paper, PALETTE.green, 0.35));
+      ink.fillStyle = css(mix(paper, PALETTE.green, 0.35));
       for (const [x, y] of [
         [-20, 0],
         [18, 4],
         [0, -16],
       ]) {
-        c.beginPath();
-        c.arc(x, y, 16, 0, TAU);
-        c.fill();
-        c.stroke();
+        ink.beginPath();
+        ink.arc(x, y, 16, 0, TAU);
+        ink.fill();
+        ink.stroke();
         line([x, y + 16], [x, y + 28]);
-        c.stroke();
+        ink.stroke();
       }
     },
     tower(s) {
-      c.fillStyle = css(mix(paper, PALETTE.foreground, 0.22));
+      ink.fillStyle = css(mix(paper, PALETTE.foreground, 0.22));
       line(
         [-s * 0.4, s],
         [-s * 0.4, -s * 0.5],
@@ -3547,91 +3547,91 @@ function paintPlayfield() {
         [s * 0.4, -s * 0.5],
         [s * 0.4, s],
       );
-      c.closePath();
-      c.fill();
-      c.stroke();
+      ink.closePath();
+      ink.fill();
+      ink.stroke();
       line([0, s], [0, s * 0.5]);
-      c.lineWidth = 12;
-      c.stroke();
+      ink.lineWidth = 12;
+      ink.stroke();
     },
     column(s) {
-      c.fillStyle = css(mix(paper, PALETTE.foreground, 0.25));
-      c.fillRect(-s * 0.32, -s * 0.8, s * 0.64, s * 1.7);
-      c.strokeRect(-s * 0.32, -s * 0.8, s * 0.64, s * 1.7);
-      c.strokeRect(-s * 0.55, -s, s * 1.1, s * 0.22);
-      c.strokeRect(-s * 0.55, s * 0.85, s * 1.1, s * 0.2);
-      c.lineWidth = 2.5;
+      ink.fillStyle = css(mix(paper, PALETTE.foreground, 0.25));
+      ink.fillRect(-s * 0.32, -s * 0.8, s * 0.64, s * 1.7);
+      ink.strokeRect(-s * 0.32, -s * 0.8, s * 0.64, s * 1.7);
+      ink.strokeRect(-s * 0.55, -s, s * 1.1, s * 0.22);
+      ink.strokeRect(-s * 0.55, s * 0.85, s * 1.1, s * 0.2);
+      ink.lineWidth = 2.5;
       for (const x of [-0.12, 0.12]) {
         line([s * x, -s * 0.7], [s * x, s * 0.8]);
-        c.stroke();
+        ink.stroke();
       }
     },
     wave(s) {
-      c.strokeStyle = css(mix(paper, PALETTE.blue, 0.55));
+      ink.strokeStyle = css(mix(paper, PALETTE.blue, 0.55));
       for (const y of [-12, 8]) {
-        c.beginPath();
-        for (let k = 0; k < 3; k++) c.arc(-s + k * s * 0.8, y, s * 0.4, Math.PI, 0);
-        c.stroke();
+        ink.beginPath();
+        for (let k = 0; k < 3; k++) ink.arc(-s + k * s * 0.8, y, s * 0.4, Math.PI, 0);
+        ink.stroke();
       }
     },
   };
   const marks = [];
   for (let i = 0; i < 135; i++) marks.push([-4.7 + dice(i + 40) * 9.5, -9.8 + dice(i + 80) * 18.4, i]);
   for (const [x, z, i] of marks.sort((a, b) => a[1] - b[1])) {
-    if (Math.hypot(x - CX, z - 2.6) < 3.1) continue;
-    c.lineWidth = 4;
-    c.strokeStyle = css(ink);
-    c.save();
-    c.translate(X(x), Z(z));
-    glyphs[z < 1 || i % 5 === 0 ? T.high : T.low](24 + dice(i) * 20);
-    c.restore();
+    if (Math.hypot(x - CENTRE_X, z - 2.6) < 3.1) continue;
+    ink.lineWidth = 4;
+    ink.strokeStyle = css(linework);
+    ink.save();
+    ink.translate(mapX(x), mapZ(z));
+    glyphs[z < 1 || i % 5 === 0 ? legend.high : legend.low](24 + dice(i) * 20);
+    ink.restore();
   }
-  paintRing[T.id](c, X(CX), Z(2.6));
+  paintRing[legend.id](ink, mapX(CENTRE_X), mapZ(2.6));
   // Rings under the bumpers and stripes in the lanes.
   for (const [x, z] of BUMPERS)
     for (const [r, t] of [
       [105, 0.45],
       [92, 0],
     ]) {
-      c.fillStyle = css(mix(base, PALETTE.orange, t));
-      c.beginPath();
-      c.arc(X(x), Z(z), r, 0, TAU);
-      c.fill();
+      ink.fillStyle = css(mix(base, PALETTE.orange, t));
+      ink.beginPath();
+      ink.arc(mapX(x), mapZ(z), r, 0, TAU);
+      ink.fill();
     }
-  c.fillStyle = css(mix(base, '#000000', DARK ? 0.35 : 0.12));
-  c.fillRect(X(5.1), Z(-6), 100, 1700);
-  c.fillStyle = css(ink);
+  ink.fillStyle = css(mix(base, '#000000', DARK ? 0.35 : 0.12));
+  ink.fillRect(mapX(5.1), mapZ(-6), 100, 1700);
+  ink.fillStyle = css(linework);
   for (let z = -4; z < 8; z += 1.2) {
-    c.beginPath();
-    c.moveTo(X(5.6), Z(z));
-    c.lineTo(X(5.85), Z(z + 0.4));
-    c.lineTo(X(5.85), Z(z + 0.6));
-    c.lineTo(X(5.6), Z(z + 0.2));
-    c.lineTo(X(5.35), Z(z + 0.6));
-    c.lineTo(X(5.35), Z(z + 0.4));
-    c.fill();
+    ink.beginPath();
+    ink.moveTo(mapX(5.6), mapZ(z));
+    ink.lineTo(mapX(5.85), mapZ(z + 0.4));
+    ink.lineTo(mapX(5.85), mapZ(z + 0.6));
+    ink.lineTo(mapX(5.6), mapZ(z + 0.2));
+    ink.lineTo(mapX(5.35), mapZ(z + 0.6));
+    ink.lineTo(mapX(5.35), mapZ(z + 0.4));
+    ink.fill();
   }
   // Words beside the lights.
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
   const word = (text, x, z, size, room) => {
-    c.save();
-    c.translate(X(x), Z(z));
-    c.font = `900 ${size}px ${SERIF}`;
-    c.font = `900 ${Math.min(size, Math.floor((size * room) / c.measureText(text).width))}px ${SERIF}`;
-    c.lineWidth = 9;
-    c.strokeStyle = css(paper);
-    c.strokeText(text, 0, 0);
-    c.fillStyle = css(PALETTE.foreground);
-    c.fillText(text, 0, 0);
-    c.restore();
+    ink.save();
+    ink.translate(mapX(x), mapZ(z));
+    ink.font = `900 ${size}px ${SERIF}`;
+    ink.font = `900 ${Math.min(size, Math.floor((size * room) / ink.measureText(text).width))}px ${SERIF}`;
+    ink.lineWidth = 9;
+    ink.strokeStyle = css(paper);
+    ink.strokeText(text, 0, 0);
+    ink.fillStyle = css(PALETTE.foreground);
+    ink.fillText(text, 0, 0);
+    ink.restore();
   };
   const big = ZH ? 1.4 : 1;
   word(tale('left'), -2.75, 0.55, 36 * big, 215);
   word(tale('right'), 2.85, 0.55, 36 * big, 215);
-  word(tale('hole'), CX, ZH ? -0.06 : -0.17, 36 * big, 210);
-  word(tale('bonus'), CX, 6.72, 36 * big, 330);
-  word(tale('saver'), CX, 9.2, 32 * big, 260);
+  word(tale('hole'), CENTRE_X, ZH ? -0.06 : -0.17, 36 * big, 210);
+  word(tale('bonus'), CENTRE_X, 6.72, 36 * big, 330);
+  word(tale('saver'), CENTRE_X, 9.2, 32 * big, 260);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -3641,21 +3641,21 @@ function paintPlayfield() {
 const BUMPERS = [
   [-1.1, -5.9],
   [1.2, -5.9],
-  [CX, -4.0],
+  [CENTRE_X, -4.0],
 ];
 
 function insert(id, x, z, color, shape = 'dot', turn = 0, size = 1) {
   let geometry;
   if (shape === 'arrow') {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0.55);
-    s.lineTo(0.36, -0.05);
-    s.lineTo(0.15, -0.05);
-    s.lineTo(0.15, -0.45);
-    s.lineTo(-0.15, -0.45);
-    s.lineTo(-0.15, -0.05);
-    s.lineTo(-0.36, -0.05);
-    geometry = new THREE.ShapeGeometry(s);
+    const outline = new THREE.Shape();
+    outline.moveTo(0, 0.55);
+    outline.lineTo(0.36, -0.05);
+    outline.lineTo(0.15, -0.05);
+    outline.lineTo(0.15, -0.45);
+    outline.lineTo(-0.15, -0.45);
+    outline.lineTo(-0.15, -0.05);
+    outline.lineTo(-0.36, -0.05);
+    geometry = new THREE.ShapeGeometry(outline);
   } else geometry = new THREE.CircleGeometry(0.26, 24);
   const off = mix(color, PALETTE.background, DARK ? 0.72 : 0.6);
   const on = mix(color, '#ffffff', 0.12).multiplyScalar(DARK ? 1.25 : 1);
@@ -3672,16 +3672,16 @@ function buildRail(side, points) {
     false,
     'centripetal',
   );
-  const N = 220;
-  const pts = curve.getSpacedPoints(N);
+  const segments = 220;
+  const pts = curve.getSpacedPoints(segments);
   const length = curve.getLength();
-  const ds = length / N;
+  const spacing = length / segments;
   const color = side < 0 ? PALETTE.cyan : PALETTE.orange;
   // A clear plastic trough up to the bend, then a steel wireform home.
   const split = pts.findIndex((p, i) => i > 60 && p.z > -6.9);
   const sideways = i => {
     const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(N, i + 1)];
+    const b = pts[Math.min(segments, i + 1)];
     return new THREE.Vector3(-(b.z - a.z), 0, b.x - a.x).normalize();
   };
   const vertices = [];
@@ -3706,7 +3706,7 @@ function buildRail(side, points) {
   trough.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   trough.setIndex(index);
   trough.computeVertexNormals();
-  add(trough, M.clear(color), 0, 0, 0);
+  add(trough, surfaces.clear(color), 0, 0, 0);
   const tube = (from, to, w, h, r, material) => {
     const path = [];
     for (let i = from; i < to; i += 4) {
@@ -3717,7 +3717,7 @@ function buildRail(side, points) {
     path.push(new THREE.Vector3(pts[to].x + n.x * w, pts[to].y + h, pts[to].z + n.z * w));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), path.length * 3, r, 8), material);
   };
-  const edge = M.plastic(color);
+  const edge = surfaces.plastic(color);
   for (const w of [-0.62, 0.62]) tube(0, split, w, 0.55, 0.045, edge);
   for (const [w, h] of [
     [-0.17, 0],
@@ -3725,27 +3725,27 @@ function buildRail(side, points) {
     [-0.34, 0.36],
     [0.34, 0.36],
   ])
-    tube(split, N, w, h, 0.032, M.chrome);
+    tube(split, segments, w, h, 0.032, surfaces.chrome);
   const hoop = new THREE.TorusGeometry(0.36, 0.026, 6, 20, Math.PI);
-  for (let i = split + 6; i < N; i += 12) {
-    const m = add(hoop, M.chrome, pts[i].x, pts[i].y + 0.34, pts[i].z);
+  for (let i = split + 6; i < segments; i += 12) {
+    const m = add(hoop, surfaces.chrome, pts[i].x, pts[i].y + 0.34, pts[i].z);
     const n = sideways(i);
     m.rotation.set(0, Math.atan2(-n.z, n.x), 0);
     m.rotateX(Math.PI);
   }
-  for (const i of [Math.floor(split * 0.7), split, Math.floor((split + N) / 2)])
+  for (const i of [Math.floor(split * 0.7), split, Math.floor((split + segments) / 2)])
     add(
       new THREE.CylinderGeometry(0.05, 0.05, pts[i].y, 8),
-      M.chrome,
+      surfaces.chrome,
       pts[i].x + sideways(i).x * 0.5,
       pts[i].y / 2,
       pts[i].z + sideways(i).z * 0.5,
     );
-  rails.push({ side, pts, ds, length, split: split * ds, x: flip(points[0][0]), z: points[0][2] });
+  rails.push({ side, pts, ds: spacing, length, split: split * spacing, x: flip(points[0][0]), z: points[0][2] });
 }
 
 function buildFlipper(side) {
-  const x = CX + side * 2.35;
+  const x = CENTRE_X + side * 2.35;
   const z = 7.35;
   const group = new THREE.Group();
   const LENGTH = 2;
@@ -3769,11 +3769,11 @@ function buildFlipper(side) {
     geometry.rotateX(-Math.PI / 2);
     add(geometry, material, 0, y, 0, group);
   };
-  solid(0.24, 0.14, 0.24, 0.14, M.flipBand);
-  solid(0.21, 0.11, 0.44, 0.08, M.flipper);
-  add(new THREE.CylinderGeometry(0.13, 0.13, 0.14, 16), M.gold, 0, 0.6, 0, group);
-  add(new THREE.BoxGeometry(0.1, 0.1, 0.52), M.gold, 0.42, 0.57, 0, group);
-  add(new THREE.BoxGeometry(1.25, 0.03, 0.05), M.flipBand, 1.2, 0.56, 0, group);
+  solid(0.24, 0.14, 0.24, 0.14, surfaces.flipBand);
+  solid(0.21, 0.11, 0.44, 0.08, surfaces.flipper);
+  add(new THREE.CylinderGeometry(0.13, 0.13, 0.14, 16), surfaces.gold, 0, 0.6, 0, group);
+  add(new THREE.BoxGeometry(0.1, 0.1, 0.52), surfaces.gold, 0.42, 0.57, 0, group);
+  add(new THREE.BoxGeometry(1.25, 0.03, 0.05), surfaces.flipBand, 1.2, 0.56, 0, group);
   group.position.set(x, 0, z);
   scene.add(group);
   flippers.push({ side, x, z, length: LENGTH, angle: 0.49, omega: 0, up: false, group });
@@ -3781,17 +3781,23 @@ function buildFlipper(side) {
 
 function buildDrop(name, x, z, facing, color) {
   // A target is a plate across the ball's path; `facing` says which way it looks: up the z axis or left along x.
-  const w = 0.3;
+  const halfWidth = 0.3;
   const flat = facing === 'z';
-  const mesh = add(new THREE.BoxGeometry(flat ? w * 2 : 0.14, 0.8, flat ? 0.14 : w * 2), M.plastic(color), x, 0.4, z);
+  const mesh = add(
+    new THREE.BoxGeometry(flat ? halfWidth * 2 : 0.14, 0.8, flat ? 0.14 : halfWidth * 2),
+    surfaces.plastic(color),
+    x,
+    0.4,
+    z,
+  );
   if (flat) {
     // a leaf of the gate, spiked and banded
-    for (const k of [-0.2, 0, 0.2]) add(new THREE.ConeGeometry(0.07, 0.26, 5), M.dark, k, 0.5, 0, mesh);
-    for (const y of [-0.2, 0.16]) add(new THREE.BoxGeometry(0.6, 0.07, 0.17), M.dark, 0, y, 0, mesh);
+    for (const k of [-0.2, 0, 0.2]) add(new THREE.ConeGeometry(0.07, 0.26, 5), surfaces.dark, k, 0.5, 0, mesh);
+    for (const y of [-0.2, 0.16]) add(new THREE.BoxGeometry(0.6, 0.07, 0.17), surfaces.dark, 0, y, 0, mesh);
   } else {
     // a beacon, lit once its target is down
-    add(new THREE.BoxGeometry(0.16, 0.2, 0.34), M.flipper, 0, 0.12, 0, mesh);
-    add(new THREE.CylinderGeometry(0.2, 0.12, 0.22, 10), M.dark, 5.1, 0.92, z);
+    add(new THREE.BoxGeometry(0.16, 0.2, 0.34), surfaces.flipper, 0, 0.12, 0, mesh);
+    add(new THREE.CylinderGeometry(0.2, 0.12, 0.22, 10), surfaces.dark, 5.1, 0.92, z);
     const flame = new THREE.Group();
     flame.position.set(5.1, 1.02, z);
     scene.add(flame);
@@ -3807,25 +3813,25 @@ function buildDrop(name, x, z, facing, color) {
       false,
     );
   }
-  add(new THREE.BoxGeometry(flat ? w * 2.1 : 0.2, 0.012, flat ? 0.2 : w * 2.1), M.dark, x, 0.008, z, scene, false);
+  add(new THREE.BoxGeometry(flat ? halfWidth * 2.1 : 0.2, 0.012, flat ? 0.2 : halfWidth * 2.1), surfaces.dark, x, 0.008, z, scene, false);
   const target = { name, x, z, mesh, down: false, y: 0.4 };
   target.collider = flat
-    ? seg(x - w, z, x + w, z, 0.08, { kind: 'drop', target })
-    : seg(x, z - w, x, z + w, 0.08, { kind: 'drop', target });
+    ? seg(x - halfWidth, z, x + halfWidth, z, 0.08, { kind: 'drop', target })
+    : seg(x, z - halfWidth, x, z + halfWidth, 0.08, { kind: 'drop', target });
   drops[name].push(target);
 }
 
 function label(text, w, h, color, size) {
   const canvas = document.createElement('canvas');
-  const c = canvas.getContext('2d');
+  const ink = canvas.getContext('2d');
   canvas.width = w * 100;
   canvas.height = h * 100;
-  c.font = `900 ${size}px ${SERIF}`;
-  c.font = `900 ${Math.min(size, Math.floor((size * canvas.width * 0.95) / c.measureText(text).width))}px ${SERIF}`;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.fillStyle = css(color);
-  c.fillText(text, canvas.width / 2, canvas.height / 2);
+  ink.font = `900 ${size}px ${SERIF}`;
+  ink.font = `900 ${Math.min(size, Math.floor((size * canvas.width * 0.95) / ink.measureText(text).width))}px ${SERIF}`;
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
+  ink.fillStyle = css(color);
+  ink.fillText(text, canvas.width / 2, canvas.height / 2);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -3837,9 +3843,9 @@ function buildBackbox() {
   const box = new THREE.Group();
   box.position.set(0.55, 1.1, -11.9);
   box.rotation.x = -0.62;
-  add(new THREE.BoxGeometry(12.9, 5.2, 0.9), M.body, 0, 2.6, -0.5, box);
-  add(new THREE.BoxGeometry(12.3, 4.7, 0.1), M.dark, 0, 2.6, 0, box);
-  for (const x of [-6.3, 6.3]) add(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 12), M.gold, x, 2.6, 0.02, box);
+  add(new THREE.BoxGeometry(12.9, 5.2, 0.9), surfaces.body, 0, 2.6, -0.5, box);
+  add(new THREE.BoxGeometry(12.3, 4.7, 0.1), surfaces.dark, 0, 2.6, 0, box);
+  for (const x of [-6.3, 6.3]) add(new THREE.CylinderGeometry(0.1, 0.1, 5.2, 12), surfaces.gold, x, 2.6, 0.02, box);
   // The dot-matrix display: a tiny canvas, seen through a mask with a round hole for each dot.
   const canvas = document.createElement('canvas');
   canvas.width = 160 * FINE;
@@ -3854,13 +3860,13 @@ function buildBackbox() {
   box.add(screen);
   const hole = document.createElement('canvas');
   hole.width = hole.height = 16;
-  const h = hole.getContext('2d');
-  h.fillStyle = '#000';
-  h.fillRect(0, 0, 16, 16);
-  h.globalCompositeOperation = 'destination-out';
-  h.beginPath();
-  h.arc(8, 8, 7, 0, TAU);
-  h.fill();
+  const ink = hole.getContext('2d');
+  ink.fillStyle = '#000';
+  ink.fillRect(0, 0, 16, 16);
+  ink.globalCompositeOperation = 'destination-out';
+  ink.beginPath();
+  ink.arc(8, 8, 7, 0, TAU);
+  ink.fill();
   const mask = new THREE.CanvasTexture(hole);
   mask.wrapS = mask.wrapT = THREE.RepeatWrapping;
   mask.repeat.set(160 * FINE, 40 * FINE);
@@ -3921,8 +3927,8 @@ function motes(group, left, right) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(spots, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(glow, 3));
-  T.dust = new THREE.Points(geometry, new THREE.PointsMaterial({ vertexColors: true, size: 0.17, transparent: true, opacity: 0.85 }));
-  group.add(T.dust);
+  legend.dust = new THREE.Points(geometry, new THREE.PointsMaterial({ vertexColors: true, size: 0.17, transparent: true, opacity: 0.85 }));
+  group.add(legend.dust);
 }
 
 function trees(group, kind, count, x0, x1, color, clear = []) {
@@ -4038,7 +4044,7 @@ function dragon(group, x, y, z, size, color) {
   const spine = matte(mix(color, '#000000', 0.5));
   const ball = new THREE.IcosahedronGeometry(1, 1);
   const thorn = new THREE.ConeGeometry(0.22, 0.8, 4);
-  const N = 78;
+  const segments = 78;
   const path = new THREE.CatmullRomCurve3(
     [
       [4.8, 0.2, 2.6],
@@ -4055,8 +4061,8 @@ function dragon(group, x, y, z, size, color) {
     ].map(p => new THREE.Vector3(...p)),
   );
   const point = new THREE.Vector3();
-  for (let i = 0; i < N; i++) {
-    const t = i / (N - 1);
+  for (let i = 0; i < segments; i++) {
+    const t = i / (segments - 1);
     const w = t < 0.62 ? lerp(0.12, 1, t / 0.62) : lerp(1, 0.55, (t - 0.62) / 0.38);
     path.getPointAt(t, point);
     put(beast, ball, hide, point.x, point.y, point.z).scale.setScalar(w);
@@ -4099,7 +4105,7 @@ function dragon(group, x, y, z, size, color) {
 }
 
 function hoard(group, x, y, z, r) {
-  const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10), M.gold, 150);
+  const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10), surfaces.gold, 150);
   const o = new THREE.Object3D();
   for (let i = 0; i < 150; i++) {
     const a = chance(i) * TAU;
@@ -4210,8 +4216,8 @@ const SCENES = {
       put(castle, new THREE.CylinderGeometry(r, r * 1.1, h, 12), stone, x, 1 + h / 2, z);
       put(castle, new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.5, 12), stone, x, 1 + h, z);
       put(castle, new THREE.ConeGeometry(r * 1.25, r * 2.2, 12), roof, x, 1.2 + h + r * 1.1, z);
-      put(castle, new THREE.BoxGeometry(0.9, 0.5, 0.06), M.plastic(PALETTE.red), x + 0.45, 1.6 + h + r * 2.4, z);
-      put(castle, new THREE.CylinderGeometry(0.04, 0.04, 1.4, 5), M.gold, x, 1.4 + h + r * 2.3, z);
+      put(castle, new THREE.BoxGeometry(0.9, 0.5, 0.06), surfaces.plastic(PALETTE.red), x + 0.45, 1.6 + h + r * 2.4, z);
+      put(castle, new THREE.CylinderGeometry(0.04, 0.04, 1.4, 5), surfaces.gold, x, 1.4 + h + r * 2.3, z);
       put(castle, new THREE.BoxGeometry(0.3, 0.7, 0.2), glowing(PALETTE.yellow), x, 1 + h * 0.6, z + r * 1.03);
     };
     for (const x of [-5, 5]) for (const z of [-4.5, 4.5]) turret(x, z, 1.2, 4);
@@ -4233,10 +4239,10 @@ const SCENES = {
     group.add(arm);
     put(arm, new THREE.CylinderGeometry(0.42, 0.75, 3, 12), matte(mix(PALETTE.foreground, '#ffffff', 0.6)), 0, 1.3, 0);
     put(arm, new THREE.SphereGeometry(0.5, 14, 10), matte(mix(PALETTE.orange, '#ffffff', 0.55)), 0, 3, 0);
-    put(arm, new THREE.CylinderGeometry(0.13, 0.13, 1.5, 8), M.gold, 0, 3.2, 0);
-    put(arm, new THREE.BoxGeometry(2.2, 0.24, 0.3), M.gold, 0, 4, 0);
-    put(arm, new THREE.SphereGeometry(0.24, 10, 8), M.gold, 0, 2.4, 0);
-    const blade = put(arm, new THREE.CylinderGeometry(0.08, 0.36, 5.2, 4), M.chrome, 0, 6.6, 0);
+    put(arm, new THREE.CylinderGeometry(0.13, 0.13, 1.5, 8), surfaces.gold, 0, 3.2, 0);
+    put(arm, new THREE.BoxGeometry(2.2, 0.24, 0.3), surfaces.gold, 0, 4, 0);
+    put(arm, new THREE.SphereGeometry(0.24, 10, 8), surfaces.gold, 0, 2.4, 0);
+    const blade = put(arm, new THREE.CylinderGeometry(0.08, 0.36, 5.2, 4), surfaces.chrome, 0, 6.6, 0);
     blade.scale.z = 0.35;
     put(
       group,
@@ -4289,16 +4295,16 @@ const SCENES = {
       14,
     );
     const temple = (x, z, s, turn) => {
-      const t = new THREE.Group();
-      t.position.set(x, FLOOR, z);
-      t.scale.setScalar(s);
-      t.rotation.y = turn;
-      group.add(t);
-      for (let i = 0; i < 3; i++) put(t, new THREE.BoxGeometry(9 - i * 0.7, 0.4, 12 - i * 0.7), marble, 0, 0.4 + i * 0.4, 0);
-      for (let i = 0; i < 5; i++) for (const s2 of [-1, 1]) put(t, column, marble, i * 1.6 - 3.2, 1.4, s2 * 4.6);
-      for (let i = 1; i < 6; i++) for (const s2 of [-1, 1]) put(t, column, marble, s2 * 3.2, 1.4, i * 1.53 - 4.6);
-      put(t, new THREE.BoxGeometry(8, 0.7, 11), marble, 0, 5.5, 0);
-      put(t, new THREE.BoxGeometry(4.6, 3.6, 7), tile, 0, 3.2, 0);
+      const building = new THREE.Group();
+      building.position.set(x, FLOOR, z);
+      building.scale.setScalar(s);
+      building.rotation.y = turn;
+      group.add(building);
+      for (let i = 0; i < 3; i++) put(building, new THREE.BoxGeometry(9 - i * 0.7, 0.4, 12 - i * 0.7), marble, 0, 0.4 + i * 0.4, 0);
+      for (let i = 0; i < 5; i++) for (const s2 of [-1, 1]) put(building, column, marble, i * 1.6 - 3.2, 1.4, s2 * 4.6);
+      for (let i = 1; i < 6; i++) for (const s2 of [-1, 1]) put(building, column, marble, s2 * 3.2, 1.4, i * 1.53 - 4.6);
+      put(building, new THREE.BoxGeometry(8, 0.7, 11), marble, 0, 5.5, 0);
+      put(building, new THREE.BoxGeometry(4.6, 3.6, 7), tile, 0, 3.2, 0);
       const g = new THREE.ExtrudeGeometry(
         new THREE.Shape(
           [
@@ -4309,7 +4315,7 @@ const SCENES = {
         ),
         { depth: 11.4, bevelEnabled: false },
       );
-      put(t, g, tile, 0, 5.85, -5.7);
+      put(building, g, tile, 0, 5.85, -5.7);
       const f = new THREE.ShapeGeometry(
         new THREE.Shape(
           [
@@ -4319,7 +4325,7 @@ const SCENES = {
           ].map(p => new THREE.Vector2(...p)),
         ),
       );
-      put(t, f, marble, 0, 5.85, 5.75);
+      put(building, f, marble, 0, 5.85, 5.75);
     };
     temple(-22, -8, 1, 0.35);
     temple(-16, 5, 0.42, -0.2);
@@ -4384,7 +4390,7 @@ const SCENES = {
         [1.7, 9.5, 0.1, 1.5],
         [1.1, 9.4, -0.2, 1.3],
       ]) {
-        const antler = put(heorot, new THREE.ConeGeometry(0.17, h, 6), M.gold, s * dx, dy - 0.6, 6.5);
+        const antler = put(heorot, new THREE.ConeGeometry(0.17, h, 6), surfaces.gold, s * dx, dy - 0.6, 6.5);
         antler.rotation.z = -s * tilt;
       }
     for (let i = 0; i < 44; i++) {
@@ -4406,7 +4412,7 @@ const SCENES = {
         put(
           ship,
           new THREE.CylinderGeometry(0.34, 0.34, 0.1, 14),
-          M.plastic(i % 2 ? PALETTE.red : PALETTE.yellow),
+          surfaces.plastic(i % 2 ? PALETTE.red : PALETTE.yellow),
           i * 0.95,
           0.8,
           s * 1.05,
@@ -4495,26 +4501,26 @@ const TALES = [
     horn: 0.6,
   },
 ];
-let T = TALES[saved.get('tale', 0)] ?? TALES[0];
+let legend = TALES[saved.get('tale', 0)] ?? TALES[0];
 let fieldMaterial;
-const tale = key => say(`${T.id}_${key}`); // what this legend calls something
+const tale = key => say(`${legend.id}_${key}`); // what this legend calls something
 
 function applyTale(index) {
-  T = TALES[(index + TALES.length) % TALES.length];
-  saved.set('tale', TALES.indexOf(T));
-  if (!T.parts) {
+  legend = TALES[(index + TALES.length) % TALES.length];
+  saved.set('tale', TALES.indexOf(legend));
+  if (!legend.parts) {
     // made the first time a legend is chosen, then kept
-    T.map = paintPlayfield();
-    T.group = new THREE.Group();
-    scene.add(T.group);
-    T.eyes = [];
-    SCENES[T.id](T.group);
-    buildCentre(T.group);
-    const loose = new Set([T.sword, ...T.eyes.flatMap(e => [e.iris, e.pupil])]);
-    T.group.traverse(o => {
+    legend.map = paintPlayfield();
+    legend.group = new THREE.Group();
+    scene.add(legend.group);
+    legend.eyes = [];
+    SCENES[legend.id](legend.group);
+    buildCentre(legend.group);
+    const loose = new Set([legend.sword, ...legend.eyes.flatMap(e => [e.iris, e.pupil])]);
+    legend.group.traverse(o => {
       if (o.material?.vertexColors) loose.add(o);
     });
-    fuse(T.group, loose);
+    fuse(legend.group, loose);
     const logo = label(tale('name'), 11.5, 1.7, mix(PALETTE.yellow, '#ffffff', 0.35), 124);
     logo.position.set(0, 4.05, 0.1);
     dmd.box.add(logo);
@@ -4529,23 +4535,23 @@ function applyTale(index) {
       ZH ? 54 : 46,
     );
     sign.rotation.x = -Math.PI / 2;
-    sign.position.set(CX, 0.965, 10.25);
+    sign.position.set(CENTRE_X, 0.965, 10.25);
     scene.add(sign);
-    T.parts = [T.group, logo, art, sign];
+    legend.parts = [legend.group, logo, art, sign];
   }
-  for (const other of TALES) for (const part of other.parts ?? []) part.visible = other === T;
-  fieldMaterial.map = T.map;
+  for (const other of TALES) for (const part of other.parts ?? []) part.visible = other === legend;
+  fieldMaterial.map = legend.map;
   fieldMaterial.needsUpdate = true;
-  M.deck.color.copy(mix(mix(PALETTE.background, T.deck, DARK ? 0.24 : 0.45), '#000000', DARK ? 0.1 : 0.25));
-  M.body.color.copy(mix(PALETTE.background, DARK ? T.deck : PALETTE.foreground, DARK ? 0.12 : 0.25));
+  surfaces.deck.color.copy(mix(mix(PALETTE.background, legend.deck, DARK ? 0.24 : 0.45), '#000000', DARK ? 0.1 : 0.25));
+  surfaces.body.color.copy(mix(PALETTE.background, DARK ? legend.deck : PALETTE.foreground, DARK ? 0.12 : 0.25));
   $('tale-name').textContent = tale('name');
   $('tale-goal').textContent = tale('goal');
   for (const button of document.querySelectorAll('.tales button')) {
-    const on = +button.dataset.tale === TALES.indexOf(T);
+    const on = +button.dataset.tale === TALES.indexOf(legend);
     button.classList.toggle('on', on);
     button.setAttribute('aria-pressed', on);
   }
-  if (g.ball) tell(sentences([tale('name'), tale('goal')], LANG));
+  if (game.ball) tell(sentences([tale('name'), tale('goal')], LANG));
 }
 
 for (const row of document.querySelectorAll('.tales'))
@@ -4571,25 +4577,25 @@ function screenInput(key) {
   }
   const step = state !== 'title' ? 0 : ACTIONS.left.includes(key) ? -1 : ACTIONS.right.includes(key) ? 1 : 0;
   if (number < 0 && !step) return false;
-  applyTale(number >= 0 ? number : TALES.indexOf(T) + step);
+  applyTale(number >= 0 ? number : TALES.indexOf(legend) + step);
   play('clack', 0.5);
   return true;
 }
 
 function skyline() {
   const canvas = document.createElement('canvas');
-  const a = canvas.getContext('2d');
+  const ink = canvas.getContext('2d');
   canvas.width = 1230;
   canvas.height = 180;
-  const dusk = a.createLinearGradient(0, 0, 0, 180);
-  dusk.addColorStop(0, css(mix(T.top, '#000000', 0.9)));
-  dusk.addColorStop(1, css(mix(T.top, '#000000', 0.45)));
-  a.fillStyle = dusk;
-  a.fillRect(0, 0, 1230, 180);
-  a.fillStyle = css(mix(T.top, '#000000', 0.93));
-  a.beginPath();
-  a.moveTo(0, 180);
-  if (T.id === 'arthur')
+  const dusk = ink.createLinearGradient(0, 0, 0, 180);
+  dusk.addColorStop(0, css(mix(legend.top, '#000000', 0.9)));
+  dusk.addColorStop(1, css(mix(legend.top, '#000000', 0.45)));
+  ink.fillStyle = dusk;
+  ink.fillRect(0, 0, 1230, 180);
+  ink.fillStyle = css(mix(legend.top, '#000000', 0.93));
+  ink.beginPath();
+  ink.moveTo(0, 180);
+  if (legend.id === 'arthur')
     for (let i = 0; i < 21; i++) {
       const x = i * 60;
       const h = 60 + ((i * 47) % 70);
@@ -4602,25 +4608,25 @@ function skyline() {
         [36, 120],
         [60, 120],
       ])
-        a.lineTo(x + dx, y);
+        ink.lineTo(x + dx, y);
     }
-  else if (T.id === 'beowulf') for (let x = 0; x <= 1230; x += 6) a.lineTo(x, 120 + 14 * Math.sin(x / 24) + 8 * Math.sin(x / 11));
+  else if (legend.id === 'beowulf') for (let x = 0; x <= 1230; x += 6) ink.lineTo(x, 120 + 14 * Math.sin(x / 24) + 8 * Math.sin(x / 11));
   else {
-    for (let i = 0; i <= 41; i++) a.lineTo(i * 30, 150 - (i % 2 ? 18 + ((i * 29) % 40) : 0));
+    for (let i = 0; i <= 41; i++) ink.lineTo(i * 30, 150 - (i % 2 ? 18 + ((i * 29) % 40) : 0));
   }
-  a.lineTo(1230, 180);
-  a.fill();
-  if (T.id === 'norse' || T.id === 'greek') {
-    a.beginPath();
-    a.moveTo(395, 180);
-    a.lineTo(580, 24);
-    a.lineTo(650, 24);
-    a.lineTo(835, 180);
-    a.fill();
-    a.fillStyle = css(PALETTE.orange);
-    a.beginPath();
-    a.ellipse(615, 24, 35, 6, 0, 0, TAU);
-    a.fill();
+  ink.lineTo(1230, 180);
+  ink.fill();
+  if (legend.id === 'norse' || legend.id === 'greek') {
+    ink.beginPath();
+    ink.moveTo(395, 180);
+    ink.lineTo(580, 24);
+    ink.lineTo(650, 24);
+    ink.lineTo(835, 180);
+    ink.fill();
+    ink.fillStyle = css(PALETTE.orange);
+    ink.beginPath();
+    ink.ellipse(615, 24, 35, 6, 0, 0, TAU);
+    ink.fill();
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -4630,73 +4636,73 @@ function skyline() {
 // ---- The centrepiece: an eye, or a pair of them, that follows the ball; or a sword that points to it.
 function eyeTexture(kind) {
   const canvas = document.createElement('canvas');
-  const c = canvas.getContext('2d');
+  const ink = canvas.getContext('2d');
   canvas.width = canvas.height = 512;
-  c.translate(256, 256);
+  ink.translate(256, 256);
   const white = '#ffffff';
   const skin = kind === 'dragon' ? PALETTE.green : PALETTE.orange;
   if (kind !== 'grendel') {
-    c.save();
-    c.beginPath();
-    c.arc(0, 0, 250, 0, TAU);
-    c.clip();
-    c.fillStyle = css(mix(skin, '#000000', 0.72));
-    c.fillRect(-256, -256, 512, 512);
+    ink.save();
+    ink.beginPath();
+    ink.arc(0, 0, 250, 0, TAU);
+    ink.clip();
+    ink.fillStyle = css(mix(skin, '#000000', 0.72));
+    ink.fillRect(-256, -256, 512, 512);
     if (kind === 'dragon')
       for (let row = 0; row < 15; row++)
         for (let i = 0; i < 14; i++) {
           const x = i * 42 - 280 + (row % 2) * 21;
           const y = row * 36 - 260;
-          c.fillStyle = css(mix(skin, '#000000', 0.42 + ((i * 7 + row * 3) % 5) * 0.07));
-          c.strokeStyle = css(mix(skin, '#000000', 0.85));
-          c.lineWidth = 5;
-          c.beginPath();
-          c.arc(x, y, 25, 0, Math.PI);
-          c.lineTo(x, y - 20);
-          c.closePath();
-          c.fill();
-          c.stroke();
+          ink.fillStyle = css(mix(skin, '#000000', 0.42 + ((i * 7 + row * 3) % 5) * 0.07));
+          ink.strokeStyle = css(mix(skin, '#000000', 0.85));
+          ink.lineWidth = 5;
+          ink.beginPath();
+          ink.arc(x, y, 25, 0, Math.PI);
+          ink.lineTo(x, y - 20);
+          ink.closePath();
+          ink.fill();
+          ink.stroke();
         }
     else {
-      c.strokeStyle = css(mix(skin, '#000000', 0.45));
-      c.lineWidth = 12;
-      c.lineCap = 'round';
+      ink.strokeStyle = css(mix(skin, '#000000', 0.45));
+      ink.lineWidth = 12;
+      ink.lineCap = 'round';
       for (const y of [-165, -195, 165]) {
-        c.beginPath();
-        c.moveTo(-150, y + 30 * Math.sign(-y));
-        c.quadraticCurveTo(0, y * 1.25, 150, y + 30 * Math.sign(-y));
-        c.stroke();
+        ink.beginPath();
+        ink.moveTo(-150, y + 30 * Math.sign(-y));
+        ink.quadraticCurveTo(0, y * 1.25, 150, y + 30 * Math.sign(-y));
+        ink.stroke();
       }
     }
-    c.restore();
-    c.fillStyle = css(kind === 'dragon' ? mix(PALETTE.yellow, PALETTE.green, 0.35) : mix(white, PALETTE.yellow, 0.12));
-    c.strokeStyle = css(mix(skin, '#000000', 0.88));
-    c.lineWidth = 16;
-    c.beginPath();
-    c.moveTo(-215, 10);
-    c.quadraticCurveTo(-20, -240, 215, 10);
-    c.quadraticCurveTo(0, 210, -215, 10);
-    c.fill();
-    c.stroke();
+    ink.restore();
+    ink.fillStyle = css(kind === 'dragon' ? mix(PALETTE.yellow, PALETTE.green, 0.35) : mix(white, PALETTE.yellow, 0.12));
+    ink.strokeStyle = css(mix(skin, '#000000', 0.88));
+    ink.lineWidth = 16;
+    ink.beginPath();
+    ink.moveTo(-215, 10);
+    ink.quadraticCurveTo(-20, -240, 215, 10);
+    ink.quadraticCurveTo(0, 210, -215, 10);
+    ink.fill();
+    ink.stroke();
   }
   const r = kind === 'cyclops' ? 88 : kind === 'dragon' ? 110 : 190;
   const tint = kind === 'cyclops' ? PALETTE.blue : kind === 'dragon' ? PALETTE.yellow : PALETTE.green;
-  const glow = c.createRadialGradient(0, 0, 8, 0, 0, r);
+  const glow = ink.createRadialGradient(0, 0, 8, 0, 0, r);
   glow.addColorStop(0, css(mix(tint, white, 0.55)));
   glow.addColorStop(0.7, css(tint));
   glow.addColorStop(1, css(mix(tint, '#000000', 0.5)));
-  c.fillStyle = glow;
-  c.beginPath();
-  c.arc(0, 0, r, 0, TAU);
-  c.fill();
-  c.strokeStyle = css(mix(tint, '#000000', 0.45));
-  c.lineWidth = 3;
+  ink.fillStyle = glow;
+  ink.beginPath();
+  ink.arc(0, 0, r, 0, TAU);
+  ink.fill();
+  ink.strokeStyle = css(mix(tint, '#000000', 0.45));
+  ink.lineWidth = 3;
   for (let i = 0; i < 40; i++) {
     const a = (i / 40) * TAU;
-    c.beginPath();
-    c.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45);
-    c.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
-    c.stroke();
+    ink.beginPath();
+    ink.moveTo(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45);
+    ink.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+    ink.stroke();
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -4707,10 +4713,10 @@ function eyeTexture(kind) {
 function buildCentre(parent) {
   const flat = new THREE.Group();
   flat.rotation.x = -Math.PI / 2;
-  flat.position.set(CX, 0.008, 2.6);
+  flat.position.set(CENTRE_X, 0.008, 2.6);
   parent.add(flat);
-  if (T.id === 'arthur') {
-    const s = new THREE.Shape(
+  if (legend.id === 'arthur') {
+    const outline = new THREE.Shape(
       [
         [0, 1.95],
         [0.13, 1.7],
@@ -4730,23 +4736,23 @@ function buildCentre(parent) {
         [-0.13, 1.7],
       ].map(p => new THREE.Vector2(...p)),
     );
-    T.sword = new THREE.Group();
-    flat.add(T.sword);
-    T.sword.add(
-      new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: mix(PALETTE.foreground, '#ffffff', 0.7) })),
+    legend.sword = new THREE.Group();
+    flat.add(legend.sword);
+    legend.sword.add(
+      new THREE.Mesh(new THREE.ShapeGeometry(outline), new THREE.MeshBasicMaterial({ color: mix(PALETTE.foreground, '#ffffff', 0.7) })),
     );
     const hilt = new THREE.Mesh(
-      new THREE.ShapeGeometry(new THREE.Shape(s.getPoints().filter(p => p.y < -0.6))),
+      new THREE.ShapeGeometry(new THREE.Shape(outline.getPoints().filter(p => p.y < -0.6))),
       new THREE.MeshBasicMaterial({ color: PALETTE.yellow }),
     );
     hilt.position.z = 0.003;
-    T.sword.add(hilt);
+    legend.sword.add(hilt);
     const fuller = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 2.1), new THREE.MeshBasicMaterial({ color: PALETTE.blue }));
     fuller.position.set(0, 0.42, 0.003);
-    T.sword.add(fuller);
+    legend.sword.add(fuller);
     return;
   }
-  const kind = { norse: 'dragon', greek: 'cyclops', beowulf: 'grendel' }[T.id];
+  const kind = { norse: 'dragon', greek: 'cyclops', beowulf: 'grendel' }[legend.id];
   const map = eyeTexture(kind);
   const pair = kind === 'grendel';
   const size = pair ? 1.25 : 3.9;
@@ -4763,7 +4769,7 @@ function buildCentre(parent) {
     iris.position.x = x;
     pupil.position.set(x, 0, 0.004);
     flat.add(iris, pupil);
-    T.eyes.push({ iris, pupil, size, home: x, x: 0, y: 0, reach: pair ? 0.2 : kind === 'cyclops' ? 0.05 : 0.09 });
+    legend.eyes.push({ iris, pupil, size, home: x, x: 0, y: 0, reach: pair ? 0.2 : kind === 'cyclops' ? 0.05 : 0.09 });
   }
 }
 
@@ -4797,33 +4803,34 @@ function build() {
   frame.holes.push(hole);
   const rim = new THREE.ExtrudeGeometry(frame, { depth: 1.1, bevelEnabled: false });
   rim.rotateX(Math.PI / 2);
-  add(rim, M.deck, 0, 1.0, 0);
-  add(new THREE.BoxGeometry(12.9, 3, 23.2), M.body, 0.55, -1.6, 0.1);
+  add(rim, surfaces.deck, 0, 1.0, 0);
+  add(new THREE.BoxGeometry(12.9, 3, 23.2), surfaces.body, 0.55, -1.6, 0.1);
   for (const x of [-5.95, 7.05]) {
-    add(new THREE.BoxGeometry(0.22, 0.34, 23.4), M.chrome, x, 1.05, 0.1);
-    add(new THREE.BoxGeometry(0.06, 0.1, 23.4), M.gold, x + Math.sign(x) * 0.13, 0.4, 0.1);
+    add(new THREE.BoxGeometry(0.22, 0.34, 23.4), surfaces.chrome, x, 1.05, 0.1);
+    add(new THREE.BoxGeometry(0.06, 0.1, 23.4), surfaces.gold, x + Math.sign(x) * 0.13, 0.4, 0.1);
   }
-  add(new THREE.BoxGeometry(13.2, 0.4, 0.5), M.chrome, 0.55, 1.0, 11.75);
-  for (const x of [-5.2, 6.3]) for (const z of [-10.5, 10.7]) add(new THREE.CylinderGeometry(0.28, 0.2, 6.2, 12), M.chrome, x, -6, z);
+  add(new THREE.BoxGeometry(13.2, 0.4, 0.5), surfaces.chrome, 0.55, 1.0, 11.75);
+  for (const x of [-5.2, 6.3])
+    for (const z of [-10.5, 10.7]) add(new THREE.CylinderGeometry(0.28, 0.2, 6.2, 12), surfaces.chrome, x, -6, z);
   const archLine = [new THREE.Vector3(6.1, 1.03, 9)];
   for (let i = 0; i <= 48; i++) {
     const [x, z] = archPoint((i / 48) * Math.PI);
     archLine.push(new THREE.Vector3(x, 1.03, z));
   }
   archLine.push(new THREE.Vector3(-5, 1.03, 10));
-  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archLine, false, 'centripetal'), 220, 0.05, 8), M.gold);
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archLine, false, 'centripetal'), 220, 0.05, 8), surfaces.gold);
 
   // Outer walls.
   seg(-5, 11.5, -5, -6, 0);
   seg(6.1, 9.5, 6.1, -6, 0);
   for (let i = 0; i < 48; i++) seg(...archPoint((i / 48) * Math.PI), ...archPoint(((i + 1) / 48) * Math.PI), 0, { e: 0.1, quiet: true });
-  wall(5.1, 11, 5.1, -5, { r: 0.06, h: 0.8, material: M.deck });
+  wall(5.1, 11, 5.1, -5, { r: 0.06, h: 0.8, material: surfaces.deck });
   seg(5.1, 8.93, 6.1, 8.93, 0.06, { e: 0.1, quiet: true });
   wall(5.1, -5, 6.1, -6.2, { r: 0.04, h: 0.4, e: 0.2, kind: 'gate' });
 
   // Rollover lanes at the top, bumpers under them.
   for (const x of [-1.1, 0, 1.1, 2.2]) {
-    wall(x, -8.6, x, -7.5, { r: 0.09, h: 0.6, material: M.gold, e: 0.4 });
+    wall(x, -8.6, x, -7.5, { r: 0.09, h: 0.6, material: surfaces.gold, e: 0.4 });
   }
   for (let i = 0; i < 3; i++) {
     insert('lane' + i, -0.55 + 1.1 * i, -8.05, PALETTE.yellow);
@@ -4832,7 +4839,7 @@ function build() {
   BUMPERS.forEach(([x, z], i) => {
     const color = [PALETTE.blue, PALETTE.red, mix(PALETTE.foreground, '#ffffff', 0.7)][i];
     const group = new THREE.Group();
-    const cap = M.plastic(color);
+    const cap = surfaces.plastic(color);
     const lathe = points =>
       new THREE.LatheGeometry(
         points.map(p => new THREE.Vector2(...p)),
@@ -4847,13 +4854,13 @@ function build() {
         [0.44, 0.62],
         [0, 0.62],
       ]),
-      M.flipper,
+      surfaces.flipper,
       0,
       0,
       0,
       group,
     );
-    const collar = add(new THREE.TorusGeometry(0.62, 0.05, 10, 36), M.chrome, 0, 0.52, 0, group);
+    const collar = add(new THREE.TorusGeometry(0.62, 0.05, 10, 36), surfaces.chrome, 0, 0.52, 0, group);
     collar.rotation.x = Math.PI / 2;
     const top = add(
       lathe(
@@ -4873,7 +4880,7 @@ function build() {
       0,
       group,
     );
-    add(new THREE.TorusGeometry(0.55, 0.1, 12, 40), M.gold, 0, 0.9, 0, group).rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(0.55, 0.1, 12, 40), surfaces.gold, 0, 0.9, 0, group).rotation.x = Math.PI / 2;
     add(new THREE.OctahedronGeometry(0.27), cap, 0, 1.12, 0, group).scale.y = 0.75;
     group.position.set(x, 0, z);
     scene.add(group);
@@ -4897,26 +4904,26 @@ function build() {
     [-3.74, 0.55, 4.9],
   ];
   for (const side of [-1, 1]) {
-    const f = x => (side < 0 ? x : across(x));
-    wall(f(-3.9), -1.5, f(-3.9), -5.5);
-    wall(f(-3.6), -1.4, f(-3.6), -4.9);
-    wall(f(-2.2), -1.4, f(-2.2), -4.2);
-    wall(f(-3.9), -1.5, f(-3.6), -1.4);
-    wall(f(-3.9), -5.5, f(-2.2), -4.2);
+    const flip = x => (side < 0 ? x : across(x));
+    wall(flip(-3.9), -1.5, flip(-3.9), -5.5);
+    wall(flip(-3.6), -1.4, flip(-3.6), -4.9);
+    wall(flip(-2.2), -1.4, flip(-2.2), -4.2);
+    wall(flip(-3.9), -1.5, flip(-3.6), -1.4);
+    wall(flip(-3.9), -5.5, flip(-2.2), -4.2);
     // Bumps that push a ball falling out of the orbit away from the outlane.
-    wall(f(-5), -1.45, f(-4.62), -0.75, { h: 0.5, material: M.gold });
-    wall(f(-4.62), -0.75, f(-5), -0.3, { h: 0.5, material: M.gold });
-    post(f(-3.75), -1.45);
-    post(f(-2.2), -1.4);
+    wall(flip(-5), -1.45, flip(-4.62), -0.75, { h: 0.5, material: surfaces.gold });
+    wall(flip(-4.62), -0.75, flip(-5), -0.3, { h: 0.5, material: surfaces.gold });
+    post(flip(-3.75), -1.45);
+    post(flip(-2.2), -1.4);
     buildRail(side, path);
     // Lanes and slingshot above the flipper.
-    wall(f(-4.15), 4.2, f(-4.15), 6.18, { r: 0.07 });
-    wall(f(-4.15), 6.18, f(-2.35), 7.13, { r: 0.07, h: 0.5, e: 0.15, quiet: true });
-    const A = [f(-3.3), 3.9];
-    const B = [f(-3.3), 5.65];
-    const D = [f(-2.2), 6.2];
+    wall(flip(-4.15), 4.2, flip(-4.15), 6.18, { r: 0.07 });
+    wall(flip(-4.15), 6.18, flip(-2.35), 7.13, { r: 0.07, h: 0.5, e: 0.15, quiet: true });
+    const A = [flip(-3.3), 3.9];
+    const B = [flip(-3.3), 5.65];
+    const D = [flip(-2.2), 6.2];
     const tint = side < 0 ? PALETTE.green : PALETTE.orange;
-    const sling = { side, hit: 0, x: (A[0] + D[0]) / 2, z: (A[1] + D[1]) / 2, cap: M.plastic(tint) };
+    const sling = { side, hit: 0, x: (A[0] + D[0]) / 2, z: (A[1] + D[1]) / 2, cap: surfaces.plastic(tint) };
     seg(...A, ...B, 0.1, { kind: 'rubber' });
     seg(...B, ...D, 0.1, { kind: 'rubber' });
     seg(...A, ...D, 0.1, { kind: 'sling', sling, e: 0.4 });
@@ -4952,7 +4959,7 @@ function build() {
     const markMesh = add(
       mark,
       new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, '#000000', 0.2), side: THREE.DoubleSide }),
-      f(-2.98),
+      flip(-2.98),
       0.765,
       5.25,
       scene,
@@ -4967,7 +4974,7 @@ function build() {
     ]) {
       const band = add(
         new THREE.CylinderGeometry(0.07, 0.07, Math.hypot(b[0] - a[0], b[1] - a[1]), 8),
-        M.rubber,
+        surfaces.rubber,
         (a[0] + b[0]) / 2,
         0.32,
         (a[1] + b[1]) / 2,
@@ -4981,36 +4988,36 @@ function build() {
     for (const p of [A, B, D]) post(p[0], p[1], 0.8, PALETTE.foreground);
     slings.push(sling);
     buildFlipper(side);
-    sensors.push({ id: 'inlane', n: side, x: f(-3.74), z: 5.4, r: 0.4 }, { id: 'outlane', n: side, x: f(-4.6), z: 6.6, r: 0.45 });
-    insert(side < 0 ? 'rampL' : 'rampR', f(-2.9), -0.25, side < 0 ? PALETTE.cyan : PALETTE.orange, 'arrow');
+    sensors.push({ id: 'inlane', n: side, x: flip(-3.74), z: 5.4, r: 0.4 }, { id: 'outlane', n: side, x: flip(-4.6), z: 6.6, r: 0.45 });
+    insert(side < 0 ? 'rampL' : 'rampR', flip(-2.9), -0.25, side < 0 ? PALETTE.cyan : PALETTE.orange, 'arrow');
   }
   insert('orbitL', -4.42, -2.05, PALETTE.green, 'arrow');
   insert('orbitR', 4.52, -2.05, PALETTE.green, 'arrow');
   // A gate that stops a plunged ball over the lanes, and lets every other ball by.
-  wall(-1.9, -10.0, -1.75, -8.95, { r: 0.05, h: 0.5, e: 0.55, kind: 'stop', material: M.plastic(PALETTE.red) });
-  insert('lock', CX, -0.85, PALETTE.red, 'arrow');
+  wall(-1.9, -10.0, -1.75, -8.95, { r: 0.05, h: 0.5, e: 0.55, kind: 'stop', material: surfaces.plastic(PALETTE.red) });
+  insert('lock', CENTRE_X, -0.85, PALETTE.red, 'arrow');
   sensors.push(
     { id: 'orbit', n: -1, x: -4.45, z: -5, r: 0.5 },
     { id: 'orbit', n: 1, x: 4.55, z: -4.4, r: 0.5 },
     { id: 'spinner', n: 0, x: -4.45, z: -3, r: 0.5 },
   );
-  for (let i = 0; i < 5; i++) insert('bonus' + i, CX - 1.3 + 0.65 * i, 6.2 - Math.abs(2 - i) * 0.12, PALETTE.yellow, 'dot', 0, 0.85);
-  insert('save', CX, 8.6, PALETTE.green, 'dot', 0, 1.25);
+  for (let i = 0; i < 5; i++) insert('bonus' + i, CENTRE_X - 1.3 + 0.65 * i, 6.2 - Math.abs(2 - i) * 0.12, PALETTE.yellow, 'dot', 0, 0.85);
+  insert('save', CENTRE_X, 8.6, PALETTE.green, 'dot', 0, 1.25);
   insert('kick', -4.62, 4.8, PALETTE.red, 'dot', 0, 0.9);
-  insert('double', CX, 2.6, PALETTE.yellow, 'dot', 0, 0.01);
+  insert('double', CENTRE_X, 2.6, PALETTE.yellow, 'dot', 0, 0.01);
 
   // Targets.
-  for (const i of [-1, 0, 1]) buildDrop('core', CX + i * 0.64, -1.6, 'z', PALETTE.red);
+  for (const i of [-1, 0, 1]) buildDrop('core', CENTRE_X + i * 0.64, -1.6, 'z', PALETTE.red);
   for (const i of [0, 1, 2]) {
     buildDrop('volt', 4.92, 0.1 + i * 0.72, 'x', PALETTE.yellow);
     insert('volt' + i, 4.35, 0.1 + i * 0.72, PALETTE.yellow, 'dot', 0, 0.6);
   }
   for (const i of [0, 1]) {
     const z = 0.9 + i * 0.95;
-    const mesh = add(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 24), M.plastic(PALETTE.green), -4.9, 0.42, z);
+    const mesh = add(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 24), surfaces.plastic(PALETTE.green), -4.9, 0.42, z);
     mesh.rotation.z = Math.PI / 2;
-    add(new THREE.TorusGeometry(0.33, 0.05, 8, 24), M.gold, 0, -0.05, 0, mesh).rotation.x = Math.PI / 2;
-    add(new THREE.SphereGeometry(0.06, 10, 8), M.gold, 0, -0.1, 0, mesh);
+    add(new THREE.TorusGeometry(0.33, 0.05, 8, 24), surfaces.gold, 0, -0.05, 0, mesh).rotation.x = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.06, 10, 8), surfaces.gold, 0, -0.1, 0, mesh);
     const s = { mesh, z, hit: 0 };
     standups.push(s);
     seg(-4.88, z - 0.3, -4.88, z + 0.3, 0.06, { kind: 'standup', standup: s, n: i, e: 0.5 });
@@ -5018,8 +5025,8 @@ function build() {
   }
   for (const x of [-0.98, 1.08]) {
     // the gate's towers stand clear of the ball, on the posts of the bank
-    add(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 8), M.dark, x, 0.55, -1.6);
-    add(new THREE.ConeGeometry(0.12, 0.35, 8), M.plastic(PALETTE.red), x, 1.25, -1.6);
+    add(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 8), surfaces.dark, x, 0.55, -1.6);
+    add(new THREE.ConeGeometry(0.12, 0.35, 8), surfaces.plastic(PALETTE.red), x, 1.25, -1.6);
   }
   // Saucer, spinner, plunger.
   add(
@@ -5031,15 +5038,15 @@ function build() {
     scene,
     false,
   ).rotation.x = -Math.PI / 2;
-  add(new THREE.TorusGeometry(0.38, 0.045, 10, 36), M.chrome, SAUCER.x, 0.02, SAUCER.z).rotation.x = Math.PI / 2;
-  spinner = add(new THREE.BoxGeometry(0.92, 0.62, 0.04), M.plastic(PALETTE.green), -4.45, 0.5, -3);
+  add(new THREE.TorusGeometry(0.38, 0.045, 10, 36), surfaces.chrome, SAUCER.x, 0.02, SAUCER.z).rotation.x = Math.PI / 2;
+  spinner = add(new THREE.BoxGeometry(0.92, 0.62, 0.04), surfaces.plastic(PALETTE.green), -4.45, 0.5, -3);
   spinner.userData.speed = 0;
   spinner.userData.turn = 0;
-  add(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8), M.chrome, -4.45, 0.5, -3).rotation.z = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8), surfaces.chrome, -4.45, 0.5, -3).rotation.z = Math.PI / 2;
   plungerMesh = new THREE.Group();
-  add(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 20), M.rubber, 0, 0, 0, plungerMesh);
-  add(new THREE.CylinderGeometry(0.07, 0.07, 3, 12), M.chrome, 0, -1.5, 0, plungerMesh);
-  add(new THREE.SphereGeometry(0.3, 20, 14), M.flipBand, 0, -3.1, 0, plungerMesh);
+  add(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 20), surfaces.rubber, 0, 0, 0, plungerMesh);
+  add(new THREE.CylinderGeometry(0.07, 0.07, 3, 12), surfaces.chrome, 0, -1.5, 0, plungerMesh);
+  add(new THREE.SphereGeometry(0.3, 20, 14), surfaces.flipBand, 0, -3.1, 0, plungerMesh);
   plungerMesh.rotation.x = -Math.PI / 2;
   plungerMesh.position.set(LANE_X, 0.3, 8.98);
   scene.add(plungerMesh);
@@ -5056,18 +5063,18 @@ function build() {
   );
   const plate = new THREE.ExtrudeGeometry(apron, { depth: 0.1, bevelEnabled: false });
   plate.rotateX(Math.PI / 2);
-  add(plate, M.deck, 0, 0.95, 0);
+  add(plate, surfaces.deck, 0, 0.95, 0);
 
   // Locked balls wait in a cradle on the top deck.
   for (const i of [0, 1]) {
-    add(new THREE.TorusGeometry(0.4, 0.05, 8, 28), M.plastic(PALETTE.red), -4.9 + i * 0.95, 1.05, -10.7).rotation.x = Math.PI / 2;
-    const m = add(new THREE.SphereGeometry(0.36, 28, 20), M.ball, -4.9 + i * 0.95, 1.36, -10.7);
+    add(new THREE.TorusGeometry(0.4, 0.05, 8, 28), surfaces.plastic(PALETTE.red), -4.9 + i * 0.95, 1.05, -10.7).rotation.x = Math.PI / 2;
+    const m = add(new THREE.SphereGeometry(0.36, 28, 20), surfaces.ball, -4.9 + i * 0.95, 1.36, -10.7);
     m.visible = false;
     lockMeshes.push(m);
   }
   buildBackbox();
-  const sphere = new THREE.SphereGeometry(R, 32, 24);
-  const haloShape = new THREE.RingGeometry(R * 1.05, R * 1.55, 32);
+  const sphere = new THREE.SphereGeometry(BALL_R, 32, 24);
+  const haloShape = new THREE.RingGeometry(BALL_R * 1.05, BALL_R * 1.55, 32);
   const haloMaterial = new THREE.MeshBasicMaterial({
     color: DARK ? '#ffffff' : mix(PALETTE.foreground, '#000000', 0.5),
     transparent: true,
@@ -5075,10 +5082,10 @@ function build() {
     depthWrite: false,
   });
   for (let i = 0; i < 6; i++) {
-    const m = add(sphere, M.ball);
+    const m = add(sphere, surfaces.ball);
     m.visible = false;
     ballMeshes.push(m);
-    const halo = add(haloShape, haloMaterial, 0, -R + 0.02, 0, m, false);
+    const halo = add(haloShape, haloMaterial, 0, -BALL_R + 0.02, 0, m, false);
     halo.rotation.x = -Math.PI / 2;
   }
 
@@ -5096,8 +5103,8 @@ function build() {
   scene.add(sparks);
 
   // Everything that never moves becomes a few big meshes.
-  for (const f of flippers) fuse(f.group);
-  for (const b of bumpers) fuse(b.top.parent, new Set([b.top, b.collar]));
+  for (const flipper of flippers) fuse(flipper.group);
+  for (const bumper of bumpers) fuse(bumper.top.parent, new Set([bumper.top, bumper.collar]));
   fuse(plungerMesh);
   fuse(dmd.box, new Set(dmd.box.children.filter(m => m.material.map)));
   const targets = [...drops.core, ...drops.volt].map(t => t.mesh);
@@ -5120,7 +5127,7 @@ function build() {
     ]),
   );
 
-  applyTale(TALES.indexOf(T));
+  applyTale(TALES.indexOf(legend));
   scene.fog.near = 45;
   scene.fog.far = 110;
   sun.position.set(-5, 17, 6);
@@ -5188,12 +5195,12 @@ function resized() {
 // ---- Rules ---------------------------------------------------------------------------------------
 const after = (seconds, run) => timers.push({ at: time + seconds, run });
 function message(big, small = '', seconds = 1.8) {
-  g.message = { big, small, until: time + seconds, from: time };
+  game.message = { big, small, until: time + seconds, from: time };
   tell(sentences([big, small], LANG));
 }
 
 function award(points) {
-  score += points * (g.double > 0 ? 2 : 1);
+  score += points * (game.double > 0 ? 2 : 1);
 }
 
 function newBall(x = LANE_X, z = REST_Z) {
@@ -5221,7 +5228,7 @@ function reset() {
   timers = [];
   score = 0;
   time = 0;
-  g = {
+  game = {
     ball: 1,
     locked: 0,
     lockLit: false,
@@ -5264,28 +5271,28 @@ function reset() {
     target.down = false;
     target.collider.on = true;
   }
-  for (const f of flippers) {
-    f.angle = 0.49;
-    f.omega = 0;
-    f.up = false;
+  for (const flipper of flippers) {
+    flipper.angle = 0.49;
+    flipper.omega = 0;
+    flipper.up = false;
   }
   newBall();
 }
 
 function serve(skill = true) {
-  g.tilted = false;
-  g.tilt = 0;
-  g.ending = false;
-  g.saverArmed = true;
-  g.skillOn = skill;
-  g.skill = Math.floor(random() * 3);
+  game.tilted = false;
+  game.tilt = 0;
+  game.ending = false;
+  game.saverArmed = true;
+  game.skillOn = skill;
+  game.skill = Math.floor(random() * 3);
   newBall();
   play('scoop', 0.35, 1.3, 5);
 }
 
 function resetBank(name) {
-  if (g.resetting.has(name)) return;
-  g.resetting.add(name);
+  if (game.resetting.has(name)) return;
+  game.resetting.add(name);
   const lift = () => {
     // Never raise a target into a ball.
     if (balls.some(b => drops[name].some(t => Math.hypot(b.x - t.x, b.z - t.z) < 0.7))) return after(0.3, lift);
@@ -5293,7 +5300,7 @@ function resetBank(name) {
       t.down = false;
       t.collider.on = true;
     }
-    g.resetting.delete(name);
+    game.resetting.delete(name);
     play('reset', 0.65, 1, drops[name][0].x);
   };
   after(0.9, lift);
@@ -5306,45 +5313,45 @@ function dropHit(target, ball) {
   play('clack', 0.75, 1, target.x);
   burst(target.x, 0.5, target.z, target.name === 'core' ? PALETTE.red : PALETTE.yellow, 10, 4);
   award(1000);
-  g.bonus++;
+  game.bonus++;
   const set = drops[target.name];
   chime(set.filter(t => t.down).length + 2);
   if (!set.every(t => t.down)) return;
   award(10000);
-  g.flash = 0.3;
+  game.flash = 0.3;
   if (target.name === 'core') {
-    if (g.multiball) resetBank('core');
+    if (game.multiball) resetBank('core');
     else {
-      g.lockLit = true;
+      game.lockLit = true;
       message(tale('gate'), say('broken_', { hole: tale('hole') }), 2.4);
       fanfare([2, 4, 5]);
       play('horn', 0.35, 0.75);
     }
   } else {
-    g.double = 25;
+    game.double = 25;
     message(tale('double'), say('double'), 2.4);
-    play('horn', 0.5, T.horn);
-    play('horn', 0.5, T.horn * 1.5, 0, 0.45);
+    play('horn', 0.5, legend.horn);
+    play('horn', 0.5, legend.horn * 1.5, 0, 0.45);
     resetBank('volt');
   }
 }
 
 function rampMade(rail) {
-  g.ramps++;
-  g.bonus += 2;
-  g.combo = g.comboTimer > 0 ? Math.min(g.combo + 1, 9) : 1;
-  g.comboTimer = 6;
-  g.flash = 0.35;
-  if (g.multiball && !g.superLit && !g.jackpots.has(rail.side)) {
-    g.jackpots.add(rail.side);
-    award(g.jackpotValue);
-    message(say('jackpot'), formatScore(g.jackpotValue * (g.double > 0 ? 2 : 1)), 2.2);
+  game.ramps++;
+  game.bonus += 2;
+  game.combo = game.comboTimer > 0 ? Math.min(game.combo + 1, 9) : 1;
+  game.comboTimer = 6;
+  game.flash = 0.35;
+  if (game.multiball && !game.superLit && !game.jackpots.has(rail.side)) {
+    game.jackpots.add(rail.side);
+    award(game.jackpotValue);
+    message(say('jackpot'), formatScore(game.jackpotValue * (game.double > 0 ? 2 : 1)), 2.2);
     fanfare([4, 5, 7, 8]);
     play('knock', 0.7);
     shake = 0.25;
-    if (g.jackpots.size === 2) {
-      g.superLit = true;
-      after(1.6, () => g.multiball && message(say('superLit'), say('shoot', { hole: tale('hole') }), 2));
+    if (game.jackpots.size === 2) {
+      game.superLit = true;
+      after(1.6, () => game.multiball && message(say('superLit'), say('shoot', { hole: tale('hole') }), 2));
       for (const t of drops.core) {
         t.down = true;
         t.collider.on = false;
@@ -5352,16 +5359,16 @@ function rampMade(rail) {
     }
     return;
   }
-  const points = 5000 * g.combo;
+  const points = 5000 * game.combo;
   award(points);
-  message(g.combo > 1 ? say('combo', { n: g.combo }) : rail.side < 0 ? tale('left') : tale('right'), formatScore(points), 1.4);
+  message(game.combo > 1 ? say('combo', { n: game.combo }) : rail.side < 0 ? tale('left') : tale('right'), formatScore(points), 1.4);
   if (rail.side > 0) {
     play('drum', 0.7);
     play('drum', 0.8, 0.9, 0, 0.28);
   }
-  fanfare(g.combo > 1 ? [g.combo, g.combo + 1, g.combo + 2] : [3, 5]);
-  if (g.ramps === 6 && !g.extraBall) {
-    g.extraBall = g.extra = true;
+  fanfare(game.combo > 1 ? [game.combo, game.combo + 1, game.combo + 2] : [3, 5]);
+  if (game.ramps === 6 && !game.extraBall) {
+    game.extraBall = game.extra = true;
     after(1.4, () => message(tale('extra'), say('extraBall'), 2.4));
     play('knock', 0.9, 1, 0, 0.3);
   }
@@ -5372,31 +5379,31 @@ function sensorHit(sensor, ball) {
   if (id === 'lane') {
     play('tick', 0.45, 1, ball.x);
     award(1000);
-    g.bonus++;
-    if (g.skillOn && n === g.skill) {
+    game.bonus++;
+    if (game.skillOn && n === game.skill) {
       award(25000);
       message(say('skill'), formatScore(25000), 2);
       fanfare([3, 5, 7]);
       burst(ball.x, 0.4, ball.z, PALETTE.yellow, 24);
     } else chime(n + 1);
-    g.skillOn = false;
-    g.lanes[n] = true;
-    if (g.lanes.every(Boolean)) {
-      g.bonusX = Math.min(g.bonusX + 1, 6);
+    game.skillOn = false;
+    game.lanes[n] = true;
+    if (game.lanes.every(Boolean)) {
+      game.bonusX = Math.min(game.bonusX + 1, 6);
       award(5000);
-      message(tale('bonus'), say('bonusX', { x: g.bonusX }));
+      message(tale('bonus'), say('bonusX', { x: game.bonusX }));
       fanfare([1, 2, 3, 4]);
-      after(0.5, () => g.lanes.fill(false));
+      after(0.5, () => game.lanes.fill(false));
     }
   } else if (id === 'orbit') {
     play('tick', 0.35, 1, ball.x);
     if (ball.orbit === -n && time - ball.orbitAt < 3) {
       award(7500);
-      g.bonus += 2;
+      game.bonus += 2;
       message(tale('orbit'), formatScore(7500), 1.2);
       fanfare([2, 4, 6], 0.06);
       ball.orbit = 0;
-      g.jackpotValue += 5000;
+      game.jackpotValue += 5000;
     } else if (ball.gated) {
       ball.orbit = n;
       ball.orbitAt = time;
@@ -5423,45 +5430,45 @@ function saucerCaught(ball) {
   const eject = (b, wait) =>
     after(wait, () => {
       if (b.mode !== 'held') return;
-      g.saucerSide = -g.saucerSide;
+      game.saucerSide = -game.saucerSide;
       b.mode = 'free';
-      b.vx = g.saucerSide * 9.2;
+      b.vx = game.saucerSide * 9.2;
       b.vz = 5.8 + random() * 0.6;
       b.quiet = 0.3;
       b.noCatch = 0.8;
       play('sling', 0.8, 0.8);
       burst(SAUCER.x, 0.3, SAUCER.z, PALETTE.red, 14);
     });
-  if (g.multiball) {
-    if (g.superLit) {
-      const v = g.jackpotValue * 3;
+  if (game.multiball) {
+    if (game.superLit) {
+      const v = game.jackpotValue * 3;
       award(v);
       play('horn', 0.6);
       play('horn', 0.6, 1.5, 0, 0.3);
       play('horn', 0.6, 2, 0, 0.6);
       burst(SAUCER.x, 0.5, SAUCER.z, PALETTE.orange, 90, 11);
-      message(tale('win'), formatScore(v * (g.double > 0 ? 2 : 1)), 2.6);
+      message(tale('win'), formatScore(v * (game.double > 0 ? 2 : 1)), 2.6);
       fanfare([0, 2, 4, 5, 7, 8]);
       play('knock', 0.9);
       shake = 0.4;
-      g.superLit = false;
-      g.jackpots.clear();
-      g.jackpotValue += 25000;
+      game.superLit = false;
+      game.jackpots.clear();
+      game.jackpotValue += 25000;
       resetBank('core');
     } else award(2500);
     return eject(ball, 0.9);
   }
-  if (!g.lockLit) {
+  if (!game.lockLit) {
     award(2500);
     chime(3);
     return eject(ball, 0.8);
   }
-  if (g.locked < 2) {
-    g.locked++;
+  if (game.locked < 2) {
+    game.locked++;
     award(10000);
-    g.flash = 0.4;
-    message(say('locked', { n: g.locked }), say(g.locked === 2 ? 'oneMore' : 'twoMore'), 2.4);
-    fanfare(g.locked === 1 ? [0, 4] : [2, 4, 6]);
+    game.flash = 0.4;
+    message(say('locked', { n: game.locked }), say(game.locked === 2 ? 'oneMore' : 'twoMore'), 2.4);
+    fanfare(game.locked === 1 ? [0, 4] : [2, 4, 6]);
     after(1.2, () => {
       balls.splice(balls.indexOf(ball), 1);
       serve();
@@ -5469,21 +5476,21 @@ function saucerCaught(ball) {
     return;
   }
   // The third ball sets them all free.
-  g.multiball = true;
-  g.multiballs++;
+  game.multiball = true;
+  game.multiballs++;
   log('info', 'multiball', { score });
-  g.lockLit = false;
-  g.jackpots.clear();
-  g.superLit = false;
-  g.saver = 16;
-  g.saverArmed = false;
-  g.locked = 0;
+  game.lockLit = false;
+  game.jackpots.clear();
+  game.superLit = false;
+  game.saver = 16;
+  game.saverArmed = false;
+  game.locked = 0;
   message(tale('wake'), say('multiball'), 3);
   play('horn', 0.6, 0.5);
   play('drum', 0.9, 0.8);
   burst(SAUCER.x, 0.5, SAUCER.z, PALETTE.red, 50, 9);
   fanfare([0, 2, 4, 5, 7, 8, 7, 8], 0.11);
-  g.flash = 1;
+  game.flash = 1;
   shake = 0.4;
   eject(ball, 1.4);
   for (const wait of [2.0, 2.8])
@@ -5499,56 +5506,56 @@ function saucerCaught(ball) {
 function drained(ball) {
   balls.splice(balls.indexOf(ball), 1);
   play('drain', 0.65, 1, ball.x);
-  if (g.saver > 0 && !g.tilted) {
-    g.auto++;
-    g.autoWait = Math.max(g.autoWait, 0.7);
-    if (!g.multiball) {
+  if (game.saver > 0 && !game.tilted) {
+    game.auto++;
+    game.autoWait = Math.max(game.autoWait, 0.7);
+    if (!game.multiball) {
       message(tale('saver'), say('saves'));
-      g.saver = 0;
+      game.saver = 0;
     }
     return;
   }
-  const left = balls.length + g.auto;
-  if (g.multiball && left === 1) {
-    g.multiball = false;
-    g.superLit = false;
-    g.jackpots.clear();
+  const left = balls.length + game.auto;
+  if (game.multiball && left === 1) {
+    game.multiball = false;
+    game.superLit = false;
+    game.jackpots.clear();
     resetBank('core');
     message(say('multiOver'), '', 1.6);
   }
-  if (left > 0 || g.ending) return;
-  g.ending = true;
-  const bonus = g.tilted ? 0 : g.bonus * 500 * g.bonusX;
+  if (left > 0 || game.ending) return;
+  game.ending = true;
+  const bonus = game.tilted ? 0 : game.bonus * 500 * game.bonusX;
   message(
-    g.tilted ? say('tilt') : say('bonusIs', { score: formatScore(bonus) }),
-    g.tilted ? say('noBonus') : say('hits', { n: g.bonus, x: g.bonusX }),
+    game.tilted ? say('tilt') : say('bonusIs', { score: formatScore(bonus) }),
+    game.tilted ? say('noBonus') : say('hits', { n: game.bonus, x: game.bonusX }),
     2.2,
   );
-  if (!g.tilted) fanfare([5, 4, 2, 0], 0.16);
+  if (!game.tilted) fanfare([5, 4, 2, 0], 0.16);
   after(2.1, () => {
     score += bonus;
-    g.bonus = 0;
-    g.bonusX = 1;
-    g.lanes.fill(false);
-    g.double = 0;
-    g.combo = 0;
-    if (g.extra) {
-      g.extra = false;
+    game.bonus = 0;
+    game.bonusX = 1;
+    game.lanes.fill(false);
+    game.double = 0;
+    game.combo = 0;
+    if (game.extra) {
+      game.extra = false;
       serve();
       return message(say('shootAgain'), say('extraBall'), 2.2);
     }
-    if (g.ball >= 3) {
+    if (game.ball >= 3) {
       play('knock', 0.5);
       return endRound(false, {
         title: tale('over'),
-        detail: say('detail', { score: formatScore(score), ramps: g.ramps, multi: g.multiballs }),
+        detail: say('detail', { score: formatScore(score), ramps: game.ramps, multi: game.multiballs }),
       });
     }
-    g.ball++;
-    g.kickback = true;
+    game.ball++;
+    game.kickback = true;
     serve();
-    message(say('ballN', { n: g.ball }), say(g.ball === 3 ? 'lastOne' : 'luck'), 2);
-    log('info', 'ball', { n: g.ball, score });
+    message(say('ballN', { n: game.ball }), say(game.ball === 3 ? 'lastOne' : 'luck'), 2);
+    log('info', 'ball', { n: game.ball, score });
   });
 }
 
@@ -5564,72 +5571,80 @@ function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {
   return -vn;
 }
 
-function hitCollider(ball, c, dt) {
-  const dx = c.bx - c.ax;
-  const dz = c.bz - c.az;
-  const t = clamp(((ball.x - c.ax) * dx + (ball.z - c.az) * dz) / (dx * dx + dz * dz), 0, 1);
-  let nx = ball.x - c.ax - dx * t;
-  let nz = ball.z - c.az - dz * t;
-  const reach = R + c.r;
+function hitCollider(ball, collider, dt) {
+  const dx = collider.bx - collider.ax;
+  const dz = collider.bz - collider.az;
+  const t = clamp(((ball.x - collider.ax) * dx + (ball.z - collider.az) * dz) / (dx * dx + dz * dz), 0, 1);
+  let nx = ball.x - collider.ax - dx * t;
+  let nz = ball.z - collider.az - dz * t;
+  const reach = BALL_R + collider.r;
   const d2 = nx * nx + nz * nz;
   if (d2 >= reach * reach || d2 === 0) return;
-  if ((c.kind === 'gate' && !ball.gated) || (c.kind === 'stop' && !ball.plunged)) return;
+  if ((collider.kind === 'gate' && !ball.gated) || (collider.kind === 'stop' && !ball.plunged)) return;
   const d = Math.sqrt(d2);
   nx /= d;
   nz /= d;
-  const hit = bounce(ball, nx, nz, reach - d, c.e);
-  if (c.kind === 'drop') {
-    if (hit > 1.5) return dropHit(c.target, ball);
-    if (nz < -0.9) ball.vx += Math.sign(ball.x - CX || 1) * 6 * dt; // nothing rests on top of the bank
+  const hit = bounce(ball, nx, nz, reach - d, collider.e);
+  if (collider.kind === 'drop') {
+    if (hit > 1.5) return dropHit(collider.target, ball);
+    if (nz < -0.9) ball.vx += Math.sign(ball.x - CENTRE_X || 1) * 6 * dt; // nothing rests on top of the bank
     return;
   }
   if (hit < 1.2) return;
-  if (c.kind === 'sling' && hit > 2.2 && !g.tilted && t > 0.08 && t < 0.92) {
+  if (collider.kind === 'sling' && hit > 2.2 && !game.tilted && t > 0.08 && t < 0.92) {
     ball.vx += nx * 11;
     ball.vz += nz * 11;
-    c.sling.hit = 1;
+    collider.sling.hit = 1;
     play('sling', 0.6, 1, ball.x);
     award(110);
-    burst(ball.x - nx * R, 0.4, ball.z - nz * R, c.sling.side < 0 ? PALETTE.green : PALETTE.orange, 8, 4);
+    burst(ball.x - nx * BALL_R, 0.4, ball.z - nz * BALL_R, collider.sling.side < 0 ? PALETTE.green : PALETTE.orange, 8, 4);
     return;
   }
   if (ball.quiet > 0) return;
   ball.quiet = 0.045;
-  if (c.kind === 'standup') {
+  if (collider.kind === 'standup') {
     play('clack', 0.55, 1.35, ball.x);
-    c.standup.hit = 1;
+    collider.standup.hit = 1;
     award(750);
-    g.bonus++;
-    if (!g.stands[c.n]) {
-      g.stands[c.n] = true;
-      chime(c.n + 2);
+    game.bonus++;
+    if (!game.stands[collider.n]) {
+      game.stands[collider.n] = true;
+      chime(collider.n + 2);
     }
-    if (g.stands.every(Boolean)) {
-      g.stands.fill(false);
+    if (game.stands.every(Boolean)) {
+      game.stands.fill(false);
       award(5000);
-      if (!g.kickback) {
-        g.kickback = true;
+      if (!game.kickback) {
+        game.kickback = true;
         message(tale('kick'), say('readyLeft'));
         fanfare([1, 3, 5]);
       }
     }
-  } else if (!c.quiet || hit > 6)
-    play(c.kind === 'rubber' || c.kind === 'sling' ? 'rubber' : 'steel', clamp(hit / 45, 0.04, 0.4), 1, ball.x);
+  } else if (!collider.quiet || hit > 6)
+    play(collider.kind === 'rubber' || collider.kind === 'sling' ? 'rubber' : 'steel', clamp(hit / 45, 0.04, 0.4), 1, ball.x);
 }
 
-function hitFlipper(ball, f) {
-  const cos = Math.cos(f.angle) * -f.side;
-  const sin = Math.sin(f.angle);
-  const t = clamp(((ball.x - f.x) * cos + (ball.z - f.z) * sin) / f.length, 0, 1);
-  let nx = ball.x - f.x - cos * t * f.length;
-  let nz = ball.z - f.z - sin * t * f.length;
-  const reach = R + lerp(0.24, 0.14, t);
+function hitFlipper(ball, flipper) {
+  const cos = Math.cos(flipper.angle) * -flipper.side;
+  const sin = Math.sin(flipper.angle);
+  const t = clamp(((ball.x - flipper.x) * cos + (ball.z - flipper.z) * sin) / flipper.length, 0, 1);
+  let nx = ball.x - flipper.x - cos * t * flipper.length;
+  let nz = ball.z - flipper.z - sin * t * flipper.length;
+  const reach = BALL_R + lerp(0.24, 0.14, t);
   const d = Math.hypot(nx, nz);
   if (d >= reach || d === 0) return;
   nx /= d;
   nz /= d;
-  const arm = t * f.length;
-  const hit = bounce(ball, nx, nz, reach - d, 0.32, f.omega * arm * Math.sin(f.angle) * f.side, f.omega * arm * Math.cos(f.angle));
+  const arm = t * flipper.length;
+  const hit = bounce(
+    ball,
+    nx,
+    nz,
+    reach - d,
+    0.32,
+    flipper.omega * arm * Math.sin(flipper.angle) * flipper.side,
+    flipper.omega * arm * Math.cos(flipper.angle),
+  );
   if (hit > 1.5 && ball.quiet <= 0) {
     ball.quiet = 0.05;
     play('rubber', clamp(hit / 40, 0.05, 0.5), 1.2, ball.x);
@@ -5637,7 +5652,7 @@ function hitFlipper(ball, f) {
 }
 
 function stepFree(ball, dt) {
-  ball.vz += SLOPE * dt * (1 + g.multiballs * 0.03);
+  ball.vz += SLOPE * dt * (1 + game.multiballs * 0.03);
   const drag = 1 - 0.09 * dt;
   ball.vx *= drag;
   ball.vz *= drag;
@@ -5664,9 +5679,9 @@ function stepFree(ball, dt) {
   if (ball.plunged && ball.gated && ball.z > -7.4) ball.plunged = false;
   if (!ball.gated && ball.z < -7.5) {
     ball.gated = ball.plunged = true;
-    if (g.saverArmed) {
-      g.saverArmed = false;
-      g.saver = Math.max(g.saver, 13);
+    if (game.saverArmed) {
+      game.saverArmed = false;
+      game.saver = Math.max(game.saver, 13);
     }
     play('tick', 0.4, 0.7, 5);
   }
@@ -5681,27 +5696,27 @@ function stepFree(ball, dt) {
       return;
     }
   }
-  for (const c of colliders) if (c.on) hitCollider(ball, c, dt);
-  for (const f of flippers) hitFlipper(ball, f);
-  for (const b of bumpers) {
-    const dx = ball.x - b.x;
-    const dz = ball.z - b.z;
+  for (const collider of colliders) if (collider.on) hitCollider(ball, collider, dt);
+  for (const flipper of flippers) hitFlipper(ball, flipper);
+  for (const bumper of bumpers) {
+    const dx = ball.x - bumper.x;
+    const dz = ball.z - bumper.z;
     const d = Math.hypot(dx, dz) || 0.01;
-    if (d >= R + b.r) continue;
-    const hit = bounce(ball, dx / d, dz / d, R + b.r - d, 0.5);
-    if (g.tilted || hit < 0.4) continue;
+    if (d >= BALL_R + bumper.r) continue;
+    const hit = bounce(ball, dx / d, dz / d, BALL_R + bumper.r - d, 0.5);
+    if (game.tilted || hit < 0.4) continue;
     const kick = Math.max(0, 14 - (ball.vx * dx + ball.vz * dz) / d);
     ball.vx += (dx / d) * kick;
     ball.vz += (dz / d) * kick;
-    b.hit = 1;
-    g.pops++;
-    g.skillOn = false;
-    g.bonus++;
+    bumper.hit = 1;
+    game.pops++;
+    game.skillOn = false;
+    game.bonus++;
     award(500);
-    play('bumper', 0.7, 0.9 + bumpers.indexOf(b) * 0.09, b.x);
+    play('bumper', 0.7, 0.9 + bumpers.indexOf(bumper) * 0.09, bumper.x);
     shake = Math.max(shake, 0.07);
-    burst(ball.x - (dx / d) * R, 0.5, ball.z - (dz / d) * R, PALETTE.orange, 9, 5);
-    if (g.pops % 25 === 0) {
+    burst(ball.x - (dx / d) * BALL_R, 0.5, ball.z - (dz / d) * BALL_R, PALETTE.orange, 9, 5);
+    if (game.pops % 25 === 0) {
       award(15000);
       message(tale('pops'), formatScore(15000));
       fanfare([4, 6, 8]);
@@ -5710,13 +5725,13 @@ function stepFree(ball, dt) {
   if (
     Math.hypot(ball.x - SAUCER.x, ball.z - SAUCER.z) < 0.33 &&
     !(ball.noCatch > 0) &&
-    !g.tilted &&
+    !game.tilted &&
     !balls.some(b => b.mode === 'held') &&
-    Math.hypot(ball.vx, ball.vz) < (g.lockLit || g.superLit ? 32 : 9)
+    Math.hypot(ball.vx, ball.vz) < (game.lockLit || game.superLit ? 32 : 9)
   )
     return saucerCaught(ball);
-  if (g.kickback && !g.tilted && ball.x < -4.2 && ball.z > 7.6 && ball.z < 8.6) {
-    g.kickback = false;
+  if (game.kickback && !game.tilted && ball.x < -4.2 && ball.z > 7.6 && ball.z < 8.6) {
+    game.kickback = false;
     ball.vz = -31;
     ball.vx = 0;
     ball.x = -4.6;
@@ -5736,13 +5751,13 @@ function stepFree(ball, dt) {
 }
 
 function stepRail(ball, dt) {
-  const { pts, ds, length, split } = ball.rail;
-  const i = clamp(Math.floor(ball.s / ds), 0, pts.length - 2);
+  const { pts, ds: spacing, length, split } = ball.rail;
+  const i = clamp(Math.floor(ball.s / spacing), 0, pts.length - 2);
   const a = pts[i];
   const b = pts[i + 1];
-  const tx = (b.x - a.x) / ds;
-  const ty = (b.y - a.y) / ds;
-  const tz = (b.z - a.z) / ds;
+  const tx = (b.x - a.x) / spacing;
+  const ty = (b.y - a.y) / spacing;
+  const tz = (b.z - a.z) / spacing;
   ball.v += (SLOPE * tz - DROP * ty) * dt;
   ball.v *= 1 - (ball.s > split && ball.v > 9 ? 1.6 : 0.12) * dt;
   ball.s += ball.v * dt;
@@ -5760,7 +5775,7 @@ function stepRail(ball, dt) {
     play('steel', 0.3, 0.8, ball.x);
     return;
   }
-  const t = ball.s / ds - i;
+  const t = ball.s / spacing - i;
   ball.off *= 1 - 4 * dt;
   ball.x = lerp(a.x, b.x, t) + ball.off;
   ball.y = lerp(a.y, b.y, t);
@@ -5774,9 +5789,9 @@ function collideBalls() {
       const b = balls[j];
       if (a.mode === 'held' || b.mode === 'held') continue;
       if (a.mode === 'rail' || b.mode === 'rail') {
-        if (a.rail === b.rail && a.mode === b.mode && Math.abs(a.s - b.s) < 2 * R) {
+        if (a.rail === b.rail && a.mode === b.mode && Math.abs(a.s - b.s) < 2 * BALL_R) {
           const [back, front] = a.s < b.s ? [a, b] : [b, a];
-          const gap = 2 * R - (front.s - back.s);
+          const gap = 2 * BALL_R - (front.s - back.s);
           back.s -= gap / 2;
           front.s += gap / 2;
           if (back.v > front.v) {
@@ -5789,10 +5804,10 @@ function collideBalls() {
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const d = Math.hypot(dx, dz);
-      if (d >= 2 * R || d === 0 || Math.abs(a.y - b.y) > 0.5) continue;
+      if (d >= 2 * BALL_R || d === 0 || Math.abs(a.y - b.y) > 0.5) continue;
       const nx = dx / d;
       const nz = dz / d;
-      const push = (2 * R - d) / 2;
+      const push = (2 * BALL_R - d) / 2;
       const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
       a.x -= nx * push;
       a.z -= nz * push;
@@ -5913,89 +5928,91 @@ function update(dt) {
   }
 
   // Flippers, which also move the lit lanes along.
-  for (const f of flippers) {
-    const name = f.side < 0 ? 'left' : 'right';
-    const up = isHeld(name) && !g.tilted;
-    if (up !== f.up) {
-      f.up = up;
-      play(up ? 'flipUp' : 'flipDown', up ? 0.55 : 0.3, 1, f.side * 3);
+  for (const flipper of flippers) {
+    const name = flipper.side < 0 ? 'left' : 'right';
+    const up = isHeld(name) && !game.tilted;
+    if (up !== flipper.up) {
+      flipper.up = up;
+      play(up ? 'flipUp' : 'flipDown', up ? 0.55 : 0.3, 1, flipper.side * 3);
       if (up) {
-        if (f.side < 0) g.lanes.push(g.lanes.shift());
-        else g.lanes.unshift(g.lanes.pop());
+        if (flipper.side < 0) game.lanes.push(game.lanes.shift());
+        else game.lanes.unshift(game.lanes.pop());
       }
     }
   }
   // Plunger.
   const ready = balls.find(inLane);
-  if (g.auto > 0 && (g.autoWait -= dt) <= 0 && !balls.some(b => !b.gated && b.x > 5.1)) {
-    g.auto--;
-    g.autoWait = 0.9;
-    g.skillOn = false;
+  if (game.auto > 0 && (game.autoWait -= dt) <= 0 && !balls.some(b => !b.gated && b.x > 5.1)) {
+    game.auto--;
+    game.autoWait = 0.9;
+    game.skillOn = false;
     fire(newBall(), 0.62 + random() * 0.2);
   } else if (ready && (wasPressed('action') || wasPressed('down'))) {
-    g.pulling = true;
-    g.pull = 0;
-    g.ratchet = 0;
+    game.pulling = true;
+    game.pull = 0;
+    game.ratchet = 0;
   }
-  if (g.pulling) {
+  if (game.pulling) {
     if (isHeld('action') || isHeld('down')) {
-      g.pull = Math.min(1, g.pull + dt / 1.1);
-      g.ratchet += dt;
-      if (g.pull < 1 && g.ratchet > 0.07) {
-        g.ratchet = 0;
-        play('ratchet', 0.3, 0.8 + g.pull * 0.5, 5.6);
+      game.pull = Math.min(1, game.pull + dt / 1.1);
+      game.ratchet += dt;
+      if (game.pull < 1 && game.ratchet > 0.07) {
+        game.ratchet = 0;
+        play('ratchet', 0.3, 0.8 + game.pull * 0.5, 5.6);
       }
     } else {
-      g.pulling = false;
-      if (ready) fire(ready, g.pull);
-      g.pull = 0;
+      game.pulling = false;
+      if (ready) fire(ready, game.pull);
+      game.pull = 0;
     }
   }
   // Nudge, with a tilt for overdoing it.
-  g.tilt = Math.max(0, g.tilt - dt * 0.45);
-  if (wasPressed('up') && !g.tilted && balls.some(b => b.gated)) {
-    g.tilt += 1;
-    g.nudge = -(g.nudge ?? 1);
+  game.tilt = Math.max(0, game.tilt - dt * 0.45);
+  if (wasPressed('up') && !game.tilted && balls.some(b => b.gated)) {
+    game.tilt += 1;
+    game.nudge = -(game.nudge ?? 1);
     shake = 0.3;
     play('scoop', 0.5, 0.8);
     for (const b of balls)
       if (b.mode === 'free' && b.gated) {
-        b.vx += g.nudge * 2.2;
+        b.vx += game.nudge * 2.2;
         b.vz -= 2.6;
       }
-    if (g.tilt > 3.2) {
-      g.tilted = true;
-      g.saver = 0;
+    if (game.tilt > 3.2) {
+      game.tilted = true;
+      game.saver = 0;
       log('info', 'tilt');
       message(tale('tilt'), say('tilt'), 3);
       play('knock', 0.8, 0.6);
-    } else if (g.tilt > 2) {
+    } else if (game.tilt > 2) {
       message(say('danger'), say('easy'), 1.2);
       play('knock', 0.4, 0.8);
     }
   }
-  if (balls.some(b => b.gated)) g.saver = Math.max(0, g.saver - dt);
-  g.double = Math.max(0, g.double - dt);
-  g.comboTimer = Math.max(0, g.comboTimer - dt);
-  g.flash = Math.max(0, g.flash - dt);
+  if (balls.some(b => b.gated)) game.saver = Math.max(0, game.saver - dt);
+  game.double = Math.max(0, game.double - dt);
+  game.comboTimer = Math.max(0, game.comboTimer - dt);
+  game.flash = Math.max(0, game.flash - dt);
 
-  const h = dt / SUBSTEPS;
+  const step = dt / SUBSTEPS;
   for (let n = 0; n < SUBSTEPS; n++) {
-    for (const f of flippers) {
-      const goal = f.up ? -0.49 : 0.49;
-      const direction = Math.sign(goal - f.angle);
-      f.omega = direction ? clamp(f.omega + direction * (f.up ? 1100 : 500) * h, f.up ? -18.5 : -11, f.up ? 18.5 : 11) : 0;
-      f.angle += f.omega * h;
-      if ((goal - f.angle) * direction <= 0) {
-        f.angle = goal;
-        f.omega = 0;
+    for (const flipper of flippers) {
+      const goal = flipper.up ? -0.49 : 0.49;
+      const direction = Math.sign(goal - flipper.angle);
+      flipper.omega = direction
+        ? clamp(flipper.omega + direction * (flipper.up ? 1100 : 500) * step, flipper.up ? -18.5 : -11, flipper.up ? 18.5 : 11)
+        : 0;
+      flipper.angle += flipper.omega * step;
+      if ((goal - flipper.angle) * direction <= 0) {
+        flipper.angle = goal;
+        flipper.omega = 0;
       }
     }
     for (const ball of [...balls]) {
-      ball.quiet -= h;
-      ball.noCatch -= h;
-      if (ball.mode === 'free') stepFree(ball, h);
-      else if (ball.mode === 'rail') stepRail(ball, h);
+      ball.quiet -= step;
+      ball.noCatch -= step;
+      if (ball.mode === 'free') stepFree(ball, step);
+      else if (ball.mode === 'rail') stepRail(ball, step);
     }
     collideBalls();
   }
@@ -6041,9 +6058,9 @@ function draw(dt) {
   const moving = state !== 'paused' && state !== 'help';
   if (moving) clock += dt;
   music(
-    { norse: 98, arthur: 130.8, greek: 146.8, beowulf: 110 }[T.id],
-    T.id === 'arthur' ? [0, 2, 4, 5, 7, 9, 10] : T.id === 'greek' ? [0, 1, 4, 5, 7, 8, 10] : [0, 2, 3, 5, 7, 9, 10],
-    !!g?.multiball && state === 'playing',
+    { norse: 98, arthur: 130.8, greek: 146.8, beowulf: 110 }[legend.id],
+    legend.id === 'arthur' ? [0, 2, 4, 5, 7, 9, 10] : legend.id === 'greek' ? [0, 1, 4, 5, 7, 8, 10] : [0, 2, 3, 5, 7, 9, 10],
+    !!game?.multiball && state === 'playing',
     state === 'playing' || state === 'title',
   );
   const still = calm();
@@ -6054,43 +6071,46 @@ function draw(dt) {
   ballMeshes.forEach((m, i) => {
     const b = balls[i];
     m.visible = !!b;
-    if (b) m.position.set(b.x, b.y + R - (b.mode === 'held' ? 0.13 : 0), b.z);
+    if (b) m.position.set(b.x, b.y + BALL_R - (b.mode === 'held' ? 0.13 : 0), b.z);
   });
   ballMeshes.forEach(m => {
-    m.material = g.multiball ? M.ringBall : M.ball;
+    m.material = game.multiball ? surfaces.ringBall : surfaces.ball;
   });
   lockMeshes.forEach((m, i) => {
-    m.visible = i < g.locked;
+    m.visible = i < game.locked;
   });
   // The centrepiece follows the ball, and burns brighter when roused.
   const watched = balls.find(b => b.gated);
-  for (const eye of T.eyes) {
-    eye.x = damp(eye.x, watched ? clamp((watched.x - CX) / 5, -1, 1) : Math.sin(clock * 0.7) * 0.7, 6, dt);
+  for (const eye of legend.eyes) {
+    eye.x = damp(eye.x, watched ? clamp((watched.x - CENTRE_X) / 5, -1, 1) : Math.sin(clock * 0.7) * 0.7, 6, dt);
     eye.y = damp(eye.y, watched ? clamp((2.6 - watched.z) / 9, -1, 1) : 0, 6, dt);
     eye.pupil.position.x = eye.home + eye.x * eye.size * eye.reach;
     eye.pupil.position.y = eye.y * eye.size * eye.reach * 0.6;
-    eye.iris.material.color.setScalar(0.62 + 0.05 * Math.sin(clock * 5) + (g.multiball ? 0.3 : 0) + (g.flash > 0 ? 0.35 : 0));
+    eye.iris.material.color.setScalar(0.62 + 0.05 * Math.sin(clock * 5) + (game.multiball ? 0.3 : 0) + (game.flash > 0 ? 0.35 : 0));
   }
-  if (T.sword) {
-    const aim = watched ? Math.atan2(-(watched.x - CX), 2.6 - watched.z) : Math.sin(clock * 0.5) * 0.6;
-    const turn = Math.atan2(Math.sin(aim - T.sword.rotation.z), Math.cos(aim - T.sword.rotation.z));
-    T.sword.rotation.z += turn * (1 - Math.exp(-5 * dt));
+  if (legend.sword) {
+    const aim = watched ? Math.atan2(-(watched.x - CENTRE_X), 2.6 - watched.z) : Math.sin(clock * 0.5) * 0.6;
+    const turn = Math.atan2(Math.sin(aim - legend.sword.rotation.z), Math.cos(aim - legend.sword.rotation.z));
+    legend.sword.rotation.z += turn * (1 - Math.exp(-5 * dt));
   }
   beacons.forEach((flame, i) => {
-    const on = drops.volt[i].down || g.double > 0 || attract;
+    const on = drops.volt[i].down || game.double > 0 || attract;
     flame.scale.setScalar(Math.max(0.001, damp(flame.scale.x, on ? 1 + 0.16 * Math.sin(clock * 17 + i * 2) : 0, 12, dt)));
   });
-  for (const f of flippers) f.group.rotation.y = f.side < 0 ? -f.angle : Math.PI + f.angle;
+  for (const flipper of flippers) flipper.group.rotation.y = flipper.side < 0 ? -flipper.angle : Math.PI + flipper.angle;
   spinner.rotation.x = spinner.userData.turn;
-  plungerMesh.position.z = 8.98 + g.pull * 0.95;
+  plungerMesh.position.z = 8.98 + game.pull * 0.95;
 
   if (moving) {
-    for (const b of bumpers) {
-      b.hit = damp(b.hit, 0, 9, dt);
-      b.collar.position.y = 0.52 - b.hit * 0.3;
-      b.top.scale.setScalar(1 + b.hit * 0.1);
-      b.cap.emissiveIntensity =
-        0.3 + b.hit * 1.5 + (attract && !still ? 0.35 * Math.max(0, Math.sin(clock * 3 + b.x * 2)) : 0) + (g.flash > 0 && blink ? 0.6 : 0);
+    for (const bumper of bumpers) {
+      bumper.hit = damp(bumper.hit, 0, 9, dt);
+      bumper.collar.position.y = 0.52 - bumper.hit * 0.3;
+      bumper.top.scale.setScalar(1 + bumper.hit * 0.1);
+      bumper.cap.emissiveIntensity =
+        0.3 +
+        bumper.hit * 1.5 +
+        (attract && !still ? 0.35 * Math.max(0, Math.sin(clock * 3 + bumper.x * 2)) : 0) +
+        (game.flash > 0 && blink ? 0.6 : 0);
     }
     for (const s of slings) {
       s.hit = damp(s.hit, 0, 12, dt);
@@ -6116,7 +6136,7 @@ function draw(dt) {
         else p.setXYZ(i, p.getX(i) + v[i * 3] * dt, Math.max(0.05, p.getY(i) + v[i * 3 + 1] * dt), p.getZ(i) + v[i * 3 + 2] * dt);
       }
     p.needsUpdate = true;
-    const dp = T.dust.geometry.attributes.position;
+    const dp = legend.dust.geometry.attributes.position;
     if (!still)
       for (let i = 0; i < dp.count; i++) {
         const y = dp.getY(i) + dt * (dp.getX(i) > 0 ? 1.3 : 0.25);
@@ -6126,25 +6146,25 @@ function draw(dt) {
   }
 
   let k = 0;
-  const lamp = (id, on) => lampTo(id, attract ? still || Math.sin(clock * 5 - k++ * 0.55) > 0.2 : on || (g.flash > 0 && blink), dt);
+  const lamp = (id, on) => lampTo(id, attract ? still || Math.sin(clock * 5 - k++ * 0.55) > 0.2 : on || (game.flash > 0 && blink), dt);
   for (let i = 0; i < 3; i++) {
-    lamp('lane' + i, g.skillOn ? i === g.skill && blink : g.lanes[i]);
-    lamp('volt' + i, drops.volt[i].down || (g.double > 0 && blink));
+    lamp('lane' + i, game.skillOn ? i === game.skill && blink : game.lanes[i]);
+    lamp('volt' + i, drops.volt[i].down || (game.double > 0 && blink));
   }
-  const jackpot = side => g.multiball && !g.superLit && !g.jackpots.has(side);
-  lamp('rampL', g.multiball ? jackpot(-1) && blink : g.comboTimer > 0 ? blink : slow);
-  lamp('rampR', g.multiball ? jackpot(1) && blink : g.comboTimer > 0 ? blink : slow);
+  const jackpot = side => game.multiball && !game.superLit && !game.jackpots.has(side);
+  lamp('rampL', game.multiball ? jackpot(-1) && blink : game.comboTimer > 0 ? blink : slow);
+  lamp('rampR', game.multiball ? jackpot(1) && blink : game.comboTimer > 0 ? blink : slow);
   lamp(
     'orbitL',
     balls.some(b => b.orbit && time - b.orbitAt < 3),
   );
-  lamp('orbitR', slow && g.multiball);
-  lamp('lock', (g.lockLit || g.superLit) && blink);
-  for (let i = 0; i < 5; i++) lamp('bonus' + i, g.bonusX > i + 1);
-  lamp('save', g.saver > 3 || (g.saver > 0 && blink) || (g.saverArmed && slow));
-  lamp('kick', g.kickback);
-  lamp('stand0', g.stands[0]);
-  lamp('stand1', g.stands[1]);
+  lamp('orbitR', slow && game.multiball);
+  lamp('lock', (game.lockLit || game.superLit) && blink);
+  for (let i = 0; i < 5; i++) lamp('bonus' + i, game.bonusX > i + 1);
+  lamp('save', game.saver > 3 || (game.saver > 0 && blink) || (game.saverArmed && slow));
+  lamp('kick', game.kickback);
+  lamp('stand0', game.stands[0]);
+  lamp('stand1', game.stands[1]);
 
   drawDisplay(attract);
   drawPanel();
@@ -6173,14 +6193,14 @@ function draw(dt) {
 function drawDisplay(attract) {
   if ((dmd.next -= 1) > 0) return;
   dmd.next = 3;
-  const { c } = dmd;
+  const { c: ink } = dmd;
   const amber = css(mix(mix(PALETTE.orange, PALETTE.yellow, 0.5), '#ffffff', DARK ? 0.1 : 0.4));
   const dim = css(mix('#000000', mix(PALETTE.orange, '#ffffff', 0.15), 0.72));
-  c.setTransform(FINE, 0, 0, FINE, 0, 0);
-  c.fillStyle = css(mix('#000000', PALETTE.orange, 0.018));
-  c.fillRect(0, 0, 160, 40);
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
+  ink.setTransform(FINE, 0, 0, FINE, 0, 0);
+  ink.fillStyle = css(mix('#000000', PALETTE.orange, 0.018));
+  ink.fillRect(0, 0, 160, 40);
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
   const face = `ui-monospace, ${ZH ? `${HAN}, ` : ''}monospace`;
   // Chinese: never under 13 dots high (before FINE), and the two lines a little further apart to make room.
   const text = (string, y, size, color) => {
@@ -6188,13 +6208,13 @@ function drawDisplay(attract) {
       if (size >= 10 && size < 14) size = 14;
       y = y > 28 ? 32 : y === 9 ? 10 : y === 15 ? 13 : y;
     }
-    c.font = `900 ${size}px ${face}`;
-    const wide = c.measureText(string).width;
-    if (wide > 170) c.font = `900 ${Math.max(9, (size * 170) / wide)}px ${face}`;
-    c.fillStyle = color;
-    c.fillText(string, 80, y, 154);
+    ink.font = `900 ${size}px ${face}`;
+    const wide = ink.measureText(string).width;
+    if (wide > 170) ink.font = `900 ${Math.max(9, (size * 170) / wide)}px ${face}`;
+    ink.fillStyle = color;
+    ink.fillText(string, 80, y, 154);
   };
-  const m = g.message;
+  const note = game.message;
   if (attract) {
     const page = Math.floor(clock / 2.5) % 3;
     if (state === 'over') {
@@ -6209,31 +6229,31 @@ function drawDisplay(attract) {
       text(tale('name'), 12, 16, amber);
       text(say('lock3'), 30, 14, dim);
     }
-  } else if (m && time < m.until) {
-    const pop = Math.min(1, (time - m.from) * 7);
-    text(m.big, m.small ? 15 : 21, Math.max(2, 23 * pop), amber);
-    if (m.small) text(m.small, 33, 11, dim);
-    if (time - m.from < 0.3 && !calm()) {
-      c.fillStyle = amber;
-      for (let i = 0; i < 8; i++) c.fillRect((i * 21 + Math.floor(time * 90)) % 160, i % 2 ? 0 : 39, 12, 1);
+  } else if (note && time < note.until) {
+    const pop = Math.min(1, (time - note.from) * 7);
+    text(note.big, note.small ? 15 : 21, Math.max(2, 23 * pop), amber);
+    if (note.small) text(note.small, 33, 11, dim);
+    if (time - note.from < 0.3 && !calm()) {
+      ink.fillStyle = amber;
+      for (let i = 0; i < 8; i++) ink.fillRect((i * 21 + Math.floor(time * 90)) % 160, i % 2 ? 0 : 39, 12, 1);
     }
   } else {
     text(formatScore(score), 16, 26, amber);
     text(
-      g.pulling || balls.some(inLane)
+      game.pulling || balls.some(inLane)
         ? say('hold')
-        : g.multiball
-          ? g.superLit
+        : game.multiball
+          ? game.superLit
             ? say('shoot', { hole: tale('hole') })
             : say('ramps')
-          : say('status', { n: g.ball, x: g.bonusX }),
+          : say('status', { n: game.ball, x: game.bonusX }),
       34,
       10,
       dim,
     );
-    if (g.pulling) {
-      c.fillStyle = amber;
-      c.fillRect(0, 38, 160 * g.pull, 2);
+    if (game.pulling) {
+      ink.fillStyle = amber;
+      ink.fillRect(0, 38, 160 * game.pull, 2);
     }
   }
   dmd.texture.needsUpdate = true;
@@ -6241,19 +6261,19 @@ function drawDisplay(attract) {
 
 let panelText = '';
 const aimNow = () =>
-  g.multiball
-    ? g.superLit
+  game.multiball
+    ? game.superLit
       ? say('goalWin', { hole: tale('holeLong'), win: tale('winGoal') })
       : say('goalRamps')
-    : g.lockLit
-      ? say(g.locked === 2 ? 'goalMulti' : 'goalLock', { hole: tale('holeLong') })
+    : game.lockLit
+      ? say(game.locked === 2 ? 'goalMulti' : 'goalLock', { hole: tale('holeLong') })
       : say('goalBreak', { gate: tale('gate') });
 const standing = () =>
   sentences(
     [
       say('points', { score: formatScore(score) }),
-      `${say('rowBall')}${ZH ? '' : ' '}${say('ofThree', { n: g.ball })}`,
-      `${say('rowLocked')} ${g.locked}`,
+      `${say('rowBall')}${ZH ? '' : ' '}${say('ofThree', { n: game.ball })}`,
+      `${say('rowLocked')} ${game.locked}`,
       aimNow(),
     ],
     LANG,
@@ -6263,12 +6283,12 @@ function drawPanel() {
   const volts = drops.volt.filter(t => t.down).length;
   const goal = aimNow();
   const rows = [
-    [say('rowBall'), `${say('ofThree', { n: g.ball })}${g.extra ? ' +1' : ''}`],
-    [tale('gate'), g.lockLit ? say('lockLit') : `${down} / 3`],
-    [say('rowLocked'), g.multiball ? say('rowMulti') : `${g.locked} / 2`],
-    [tale('double'), g.double > 0 ? say('x2for', { n: Math.ceil(g.double) }) : `${volts} / 3`],
-    [say('rowBonus'), `x${g.bonusX}`],
-    [say('rowJackpot'), formatScore(g.jackpotValue)],
+    [say('rowBall'), `${say('ofThree', { n: game.ball })}${game.extra ? ' +1' : ''}`],
+    [tale('gate'), game.lockLit ? say('lockLit') : `${down} / 3`],
+    [say('rowLocked'), game.multiball ? say('rowMulti') : `${game.locked} / 2`],
+    [tale('double'), game.double > 0 ? say('x2for', { n: Math.ceil(game.double) }) : `${volts} / 3`],
+    [say('rowBonus'), `x${game.bonusX}`],
+    [say('rowJackpot'), formatScore(game.jackpotValue)],
   ];
   const html = `<p class="key">${goal}</p><table>${rows.map(([a, b]) => `<tr><td class="dim">${a}</td><td>${b}</td></tr>`).join('')}</table>`;
   if (html !== panelText) $('panel').innerHTML = panelText = html;
