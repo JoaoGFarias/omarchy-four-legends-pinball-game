@@ -4,6 +4,8 @@ A 3D pinball table for [Omarchy](https://omarchy.org) Game Vibes, told four ways
 
 ![A round on the Excalibur table](screenshot.png)
 
+The [story](docs/STORY.md) and the [walkthrough](docs/WALKTHROUGH.md) give everything away. [TECHNICAL.md](docs/TECHNICAL.md) says how it is built.
+
 ## Install
 
 ```bash
