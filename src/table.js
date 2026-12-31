@@ -3020,22 +3020,8 @@ addEventListener('blur', () => {
   if (state === 'playing') show('paused');
 }); // the ball waits for whoever looked away
 
-function update(dt) {
-  if (wasPressed('tale')) {
-    screenInput([..._stepPressed].find(key => ACTIONS.tale.includes(key)));
-    show('paused');
-    return;
-  } // another legend: go on with the round, or start over
-  if (wasPressed('info')) urge(standing());
-  dt *= SPEEDS[speed];
-  time += dt;
-  for (const timer of timers.filter(t => t.at <= time)) {
-    timers.splice(timers.indexOf(timer), 1);
-    timer.run();
-    if (state !== 'playing') return;
-  }
-
-  // Flippers, which also move the lit lanes along.
+// Flippers, which also move the lit lanes along.
+function moveFlippers() {
   for (const flipper of flippers) {
     const name = flipper.side < 0 ? 'left' : 'right';
     const up = isHeld(name) && !game.tilted;
@@ -3048,6 +3034,10 @@ function update(dt) {
       }
     }
   }
+}
+
+// The plunger: pulled while the key is held. A ball that was saved goes off by itself.
+function pullPlunger(dt) {
   // Plunger.
   const ready = balls.find(inLane);
   if (game.auto > 0 && (game.autoWait -= dt) <= 0 && !balls.some(b => !b.gated && b.x > 5.1)) {
@@ -3074,7 +3064,10 @@ function update(dt) {
       game.pull = 0;
     }
   }
-  // Nudge, with a tilt for overdoing it.
+}
+
+// Nudge, with a tilt for overdoing it.
+function nudgeTable(dt) {
   game.tilt = Math.max(0, game.tilt - dt * 0.45);
   if (wasPressed('up') && !game.tilted && balls.some(b => b.gated)) {
     game.tilt += 1;
@@ -3097,34 +3090,25 @@ function update(dt) {
       play('knock', 0.4, 0.8);
     }
   }
-  if (balls.some(b => b.gated)) game.saver = Math.max(0, game.saver - dt);
-  game.double = Math.max(0, game.double - dt);
-  game.comboTimer = Math.max(0, game.comboTimer - dt);
-  game.flash = Math.max(0, game.flash - dt);
+}
 
-  const step = dt / SUBSTEPS;
-  for (let n = 0; n < SUBSTEPS; n++) {
-    for (const flipper of flippers) {
-      const goal = flipper.up ? -0.49 : 0.49;
-      const direction = Math.sign(goal - flipper.angle);
-      flipper.omega = direction
-        ? clamp(flipper.omega + direction * (flipper.up ? 1100 : 500) * step, flipper.up ? -18.5 : -11, flipper.up ? 18.5 : 11)
-        : 0;
-      flipper.angle += flipper.omega * step;
-      if ((goal - flipper.angle) * direction <= 0) {
-        flipper.angle = goal;
-        flipper.omega = 0;
-      }
+function swingFlippers(step) {
+  for (const flipper of flippers) {
+    const goal = flipper.up ? -0.49 : 0.49;
+    const direction = Math.sign(goal - flipper.angle);
+    flipper.omega = direction
+      ? clamp(flipper.omega + direction * (flipper.up ? 1100 : 500) * step, flipper.up ? -18.5 : -11, flipper.up ? 18.5 : 11)
+      : 0;
+    flipper.angle += flipper.omega * step;
+    if ((goal - flipper.angle) * direction <= 0) {
+      flipper.angle = goal;
+      flipper.omega = 0;
     }
-    for (const ball of [...balls]) {
-      ball.quiet -= step;
-      ball.noCatch -= step;
-      if (ball.mode === 'free') stepFree(ball, step);
-      else if (ball.mode === 'rail') stepRail(ball, step);
-    }
-    collideBalls();
   }
-  // The spinner winds down, clicking at every half turn.
+}
+
+// The spinner winds down, clicking at every half turn.
+function turnSpinner(dt) {
   const s = spinner.userData;
   const half = Math.floor(s.turn / Math.PI);
   s.turn += s.speed * dt;
@@ -3136,6 +3120,43 @@ function update(dt) {
     play('tick', 0.3, 1 + Math.abs(s.speed) / 90, -4.4);
     award(200);
   }
+}
+
+function update(dt) {
+  if (wasPressed('tale')) {
+    screenInput([..._stepPressed].find(key => ACTIONS.tale.includes(key)));
+    show('paused');
+    return;
+  } // another legend: go on with the round, or start over
+  if (wasPressed('info')) urge(standing());
+  dt *= SPEEDS[speed];
+  time += dt;
+  for (const timer of timers.filter(t => t.at <= time)) {
+    timers.splice(timers.indexOf(timer), 1);
+    timer.run();
+    if (state !== 'playing') return;
+  }
+
+  moveFlippers();
+  pullPlunger(dt);
+  nudgeTable(dt);
+  if (balls.some(b => b.gated)) game.saver = Math.max(0, game.saver - dt);
+  game.double = Math.max(0, game.double - dt);
+  game.comboTimer = Math.max(0, game.comboTimer - dt);
+  game.flash = Math.max(0, game.flash - dt);
+
+  const step = dt / SUBSTEPS;
+  for (let n = 0; n < SUBSTEPS; n++) {
+    swingFlippers(step);
+    for (const ball of [...balls]) {
+      ball.quiet -= step;
+      ball.noCatch -= step;
+      if (ball.mode === 'free') stepFree(ball, step);
+      else if (ball.mode === 'rail') stepRail(ball, step);
+    }
+    collideBalls();
+  }
+  turnSpinner(dt);
 
   for (const ball of [...balls]) {
     if (ball.z > 9.7 && ball.x < 5.1) {
@@ -3162,20 +3183,7 @@ function lampTo(id, on, dt) {
 }
 
 let clock = 0;
-function draw(dt) {
-  const moving = state !== 'paused' && state !== 'help';
-  if (moving) clock += dt;
-  music(
-    { norse: 98, arthur: 130.8, greek: 146.8, beowulf: 110 }[legend.id],
-    legend.id === 'arthur' ? [0, 2, 4, 5, 7, 9, 10] : legend.id === 'greek' ? [0, 1, 4, 5, 7, 8, 10] : [0, 2, 3, 5, 7, 9, 10],
-    !!game?.multiball && state === 'playing',
-    state === 'playing' || state === 'title',
-  );
-  const still = calm();
-  const blink = still || clock % 0.5 < 0.25;
-  const slow = still || clock % 0.8 < 0.45;
-  const attract = state !== 'playing' && state !== 'paused';
-
+function drawBalls() {
   ballMeshes.forEach((m, i) => {
     const b = balls[i];
     m.visible = !!b;
@@ -3187,7 +3195,10 @@ function draw(dt) {
   lockMeshes.forEach((m, i) => {
     m.visible = i < game.locked;
   });
-  // The centrepiece follows the ball, and burns brighter when roused.
+}
+
+// The centrepiece follows the ball, and burns brighter when roused.
+function watchBall(dt) {
   const watched = balls.find(b => b.gated);
   for (const eye of legend.eyes) {
     eye.x = damp(eye.x, watched ? clamp((watched.x - CENTRE_X) / 5, -1, 1) : Math.sin(clock * 0.7) * 0.7, 6, dt);
@@ -3201,58 +3212,59 @@ function draw(dt) {
     const turn = Math.atan2(Math.sin(aim - legend.sword.rotation.z), Math.cos(aim - legend.sword.rotation.z));
     legend.sword.rotation.z += turn * (1 - Math.exp(-5 * dt));
   }
-  beacons.forEach((flame, i) => {
-    const on = drops.volt[i].down || game.double > 0 || attract;
-    flame.scale.setScalar(Math.max(0.001, damp(flame.scale.x, on ? 1 + 0.16 * Math.sin(clock * 17 + i * 2) : 0, 12, dt)));
-  });
-  for (const flipper of flippers) flipper.group.rotation.y = flipper.side < 0 ? -flipper.angle : Math.PI + flipper.angle;
-  spinner.rotation.x = spinner.userData.turn;
-  plungerMesh.position.z = 8.98 + game.pull * 0.95;
+}
 
-  if (moving) {
-    for (const bumper of bumpers) {
-      bumper.hit = damp(bumper.hit, 0, 9, dt);
-      bumper.collar.position.y = 0.52 - bumper.hit * 0.3;
-      bumper.top.scale.setScalar(1 + bumper.hit * 0.1);
-      bumper.cap.emissiveIntensity =
-        0.3 +
-        bumper.hit * 1.5 +
-        (attract && !still ? 0.35 * Math.max(0, Math.sin(clock * 3 + bumper.x * 2)) : 0) +
-        (game.flash > 0 && blink ? 0.6 : 0);
-    }
-    for (const s of slings) {
-      s.hit = damp(s.hit, 0, 12, dt);
-      s.cap.emissiveIntensity = 0.2 + s.hit * 1.3;
-      s.band.position.set(s.home.x - s.side * s.hit * 0.18, 0.32, s.home.z - s.hit * 0.08);
-    }
-    for (const s of standups) {
-      s.hit = damp(s.hit, 0, 10, dt);
-      s.mesh.position.x = -4.9 - s.hit * 0.08;
-      s.mesh.material.emissiveIntensity = 0.25 + s.hit * 1.4;
-    }
-    for (const t of [...drops.core, ...drops.volt]) {
-      t.y = damp(t.y, t.down ? -0.42 : 0.4, 26, dt);
-      t.mesh.position.y = t.y;
-    }
-    const { COUNT, v, life } = sparks.userData;
-    const p = sparks.geometry.attributes.position;
-    for (let i = 0; i < COUNT; i++)
-      if (life[i] > 0) {
-        life[i] -= dt;
-        v[i * 3 + 1] -= 22 * dt;
-        if (life[i] <= 0) p.setXYZ(i, 0, -50, 0);
-        else p.setXYZ(i, p.getX(i) + v[i * 3] * dt, Math.max(0.05, p.getY(i) + v[i * 3 + 1] * dt), p.getZ(i) + v[i * 3 + 2] * dt);
-      }
-    p.needsUpdate = true;
-    const dp = legend.dust.geometry.attributes.position;
-    if (!still)
-      for (let i = 0; i < dp.count; i++) {
-        const y = dp.getY(i) + dt * (dp.getX(i) > 0 ? 1.3 : 0.25);
-        dp.setY(i, y > 6 ? -8 : y);
-      }
-    dp.needsUpdate = true;
+// Whatever has been struck springs back.
+function bounceParts(dt, attract, still, blink) {
+  for (const bumper of bumpers) {
+    bumper.hit = damp(bumper.hit, 0, 9, dt);
+    bumper.collar.position.y = 0.52 - bumper.hit * 0.3;
+    bumper.top.scale.setScalar(1 + bumper.hit * 0.1);
+    bumper.cap.emissiveIntensity =
+      0.3 +
+      bumper.hit * 1.5 +
+      (attract && !still ? 0.35 * Math.max(0, Math.sin(clock * 3 + bumper.x * 2)) : 0) +
+      (game.flash > 0 && blink ? 0.6 : 0);
   }
+  for (const s of slings) {
+    s.hit = damp(s.hit, 0, 12, dt);
+    s.cap.emissiveIntensity = 0.2 + s.hit * 1.3;
+    s.band.position.set(s.home.x - s.side * s.hit * 0.18, 0.32, s.home.z - s.hit * 0.08);
+  }
+  for (const s of standups) {
+    s.hit = damp(s.hit, 0, 10, dt);
+    s.mesh.position.x = -4.9 - s.hit * 0.08;
+    s.mesh.material.emissiveIntensity = 0.25 + s.hit * 1.4;
+  }
+  for (const t of [...drops.core, ...drops.volt]) {
+    t.y = damp(t.y, t.down ? -0.42 : 0.4, 26, dt);
+    t.mesh.position.y = t.y;
+  }
+}
 
+// Sparks fall, dust rises.
+function drawSparks(dt, still) {
+  const { COUNT, v, life } = sparks.userData;
+  const p = sparks.geometry.attributes.position;
+  for (let i = 0; i < COUNT; i++)
+    if (life[i] > 0) {
+      life[i] -= dt;
+      v[i * 3 + 1] -= 22 * dt;
+      if (life[i] <= 0) p.setXYZ(i, 0, -50, 0);
+      else p.setXYZ(i, p.getX(i) + v[i * 3] * dt, Math.max(0.05, p.getY(i) + v[i * 3 + 1] * dt), p.getZ(i) + v[i * 3 + 2] * dt);
+    }
+  p.needsUpdate = true;
+  const dp = legend.dust.geometry.attributes.position;
+  if (!still)
+    for (let i = 0; i < dp.count; i++) {
+      const y = dp.getY(i) + dt * (dp.getX(i) > 0 ? 1.3 : 0.25);
+      dp.setY(i, y > 6 ? -8 : y);
+    }
+  dp.needsUpdate = true;
+}
+
+// Every lamp in the playfield says what it is worth to shoot there.
+function lightLamps(dt, attract, still, blink, slow) {
   let k = 0;
   const lamp = (id, on) => lampTo(id, attract ? still || Math.sin(clock * 5 - k++ * 0.55) > 0.2 : on || (game.flash > 0 && blink), dt);
   for (let i = 0; i < 3; i++) {
@@ -3273,11 +3285,10 @@ function draw(dt) {
   lamp('kick', game.kickback);
   lamp('stand0', game.stands[0]);
   lamp('stand1', game.stands[1]);
+}
 
-  drawDisplay(attract);
-  drawPanel();
-
-  // Rolling, on wood and on wire.
+// Rolling, on wood and on wire.
+function hearRolling() {
   if (bank) {
     let roll = 0;
     let wire = 0;
@@ -3289,13 +3300,54 @@ function draw(dt) {
     rollGain.gain.setTargetAtTime(roll * 0.13, _audio.currentTime, 0.03);
     wireGain.gain.setTargetAtTime(wire * 0.16, _audio.currentTime, 0.03);
   }
+}
 
-  // The camera leans a little toward the ball.
+// The camera leans a little toward the ball.
+function leanCamera(dt, still) {
   const lead = balls.find(b => b.gated) ?? null;
   view.x = damp(view.x, state === 'playing' && lead && !still ? clamp(lead.x, -5, 5) * 0.09 : 0, 2.5, dt);
   view.z = damp(view.z, state === 'playing' && lead && !still ? clamp(lead.z, -9, 9) * 0.03 : 0, 2.5, dt);
   camera.position.set(view.base.x + view.x, view.base.y, view.base.z + view.z);
   camera.lookAt(view.target.x + view.x * 0.35, 0, view.target.z + view.z);
+}
+
+function draw(dt) {
+  const moving = state !== 'paused' && state !== 'help';
+  if (moving) clock += dt;
+  music(
+    { norse: 98, arthur: 130.8, greek: 146.8, beowulf: 110 }[legend.id],
+    legend.id === 'arthur' ? [0, 2, 4, 5, 7, 9, 10] : legend.id === 'greek' ? [0, 1, 4, 5, 7, 8, 10] : [0, 2, 3, 5, 7, 9, 10],
+    !!game?.multiball && state === 'playing',
+    state === 'playing' || state === 'title',
+  );
+  const still = calm();
+  const blink = still || clock % 0.5 < 0.25;
+  const slow = still || clock % 0.8 < 0.45;
+  const attract = state !== 'playing' && state !== 'paused';
+
+  drawBalls();
+  watchBall(dt);
+  beacons.forEach((flame, i) => {
+    const on = drops.volt[i].down || game.double > 0 || attract;
+    flame.scale.setScalar(Math.max(0.001, damp(flame.scale.x, on ? 1 + 0.16 * Math.sin(clock * 17 + i * 2) : 0, 12, dt)));
+  });
+  for (const flipper of flippers) flipper.group.rotation.y = flipper.side < 0 ? -flipper.angle : Math.PI + flipper.angle;
+  spinner.rotation.x = spinner.userData.turn;
+  plungerMesh.position.z = 8.98 + game.pull * 0.95;
+
+  if (moving) {
+    bounceParts(dt, attract, still, blink);
+    drawSparks(dt, still);
+  }
+
+  lightLamps(dt, attract, still, blink, slow);
+
+  drawDisplay(attract);
+  drawPanel();
+
+  hearRolling();
+
+  leanCamera(dt, still);
 }
 
 function drawDisplay(attract) {
