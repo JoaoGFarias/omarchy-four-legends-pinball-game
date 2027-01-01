@@ -880,7 +880,7 @@ function buildFlipper(side) {
   add(new THREE.BoxGeometry(1.25, 0.03, 0.05), surfaces.flipBand, 1.2, 0.56, 0, group);
   group.position.set(x, 0, z);
   scene.add(group);
-  flippers.push({ side, x, z, length: LENGTH, angle: 0.49, omega: 0, up: false, group });
+  flippers.push({ side, x, z, length: LENGTH, angle: 0.49, was: 0.49, omega: 0, up: false, group });
 }
 
 function buildDrop(name, x, z, facing, color) {
@@ -2376,7 +2376,7 @@ function reset() {
     target.collider.on = true;
   }
   for (const flipper of flippers) {
-    flipper.angle = 0.49;
+    flipper.angle = flipper.was = 0.49;
     flipper.omega = 0;
     flipper.up = false;
   }
@@ -3005,6 +3005,8 @@ function update(dt) {
   game.comboTimer = Math.max(0, game.comboTimer - dt);
   game.flash = Math.max(0, game.flash - dt);
 
+  for (const ball of balls) ball.was = { x: ball.x, y: ball.y, z: ball.z };
+  for (const flipper of flippers) flipper.was = flipper.angle;
   const step = dt / SUBSTEPS;
   for (let n = 0; n < SUBSTEPS; n++) {
     for (const flipper of flippers) swing(flipper, step);
@@ -3043,11 +3045,13 @@ function lampTo(id, on, dt) {
 }
 
 let clock = 0;
-function drawBalls() {
+function drawBalls(k) {
   ballMeshes.forEach((m, i) => {
     const b = balls[i];
     m.visible = !!b;
-    if (b) m.position.set(b.x, b.y + BALL_R - (b.mode === 'held' ? 0.13 : 0), b.z);
+    if (!b) return;
+    const at = between(b, k);
+    m.position.set(at.x, at.y + BALL_R - (b.mode === 'held' ? 0.13 : 0), at.z);
   });
   ballMeshes.forEach(m => {
     m.material = game.multiball ? surfaces.ringBall : surfaces.ball;
@@ -3171,7 +3175,9 @@ function leanCamera(dt, still) {
   camera.lookAt(view.target.x + view.x * 0.35, 0, view.target.z + view.z);
 }
 
-function draw(dt) {
+// k is how far the picture is between the last two steps. The steps are 120 a second whatever the screen does, so without it
+// a fast ball would move by two steps in one picture and by three in the next.
+function draw(dt, k) {
   const moving = state !== 'paused' && state !== 'help';
   if (moving) clock += dt;
   music(
@@ -3185,13 +3191,17 @@ function draw(dt) {
   const slow = still || clock % 0.8 < 0.45;
   const attract = state !== 'playing' && state !== 'paused';
 
-  drawBalls();
+  if (state !== 'playing') k = 1;
+  drawBalls(k);
   watchBall(dt);
   beacons.forEach((flame, i) => {
     const on = drops.volt[i].down || game.double > 0 || attract;
     flame.scale.setScalar(Math.max(0.001, damp(flame.scale.x, on ? 1 + 0.16 * Math.sin(clock * 17 + i * 2) : 0, 12, dt)));
   });
-  for (const flipper of flippers) flipper.group.rotation.y = flipper.side < 0 ? -flipper.angle : Math.PI + flipper.angle;
+  for (const flipper of flippers) {
+    const angle = lerp(flipper.was, flipper.angle, k);
+    flipper.group.rotation.y = flipper.side < 0 ? -angle : Math.PI + angle;
+  }
   spinner.rotation.x = spinner.userData.turn;
   plungerMesh.position.z = 8.98 + game.pull * 0.95;
 

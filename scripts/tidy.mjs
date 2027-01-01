@@ -124,7 +124,7 @@ let bad = 0;
 for (const file of files) {
   const was = fs.readFileSync(file, 'utf8');
   // A browser script is one function, not a program: it goes through in brackets, and comes out without them.
-  const isFunction = path.basename(path.dirname(path.resolve(file))) === 'test-browser';
+  const isFunction = /test-browser(\/measure)?$/.test(path.dirname(path.resolve(file)));
   try {
     let now = await tidy(isFunction ? `(${was.trim().replace(/;$/, '')});` : was);
     if (isFunction) {

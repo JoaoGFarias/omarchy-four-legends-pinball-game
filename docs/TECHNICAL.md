@@ -45,7 +45,7 @@ A legend is an entry in `TALES`, a scene in `SCENES`, and its `<id>_*` texts in 
 
 - `npm test`: checks that `index.html` is up to date, that every language has every text, and tests shared parts.
 - `npm run coverage` and `npm run mutation`: hold `src/physics.js`, `src/shared/kit.js` and `src/shared/binds.js`. Mutation needs Node 24 or newer.
-- `bash scripts/browser.sh testlib/measure.js`: plays 24 seeded rounds, and prints how fast a step is and a fingerprint of every ball's way. It must not change unless the physics is meant to.
+- `bash scripts/browser.sh test-browser/measure/rounds.js`: plays 24 seeded rounds, and prints how fast a step is and a fingerprint of every ball's way. It must not change unless the physics is meant to.
 - `npm run browser`: plays rounds in a headless browser. Needs `playwright-cli`.
 
 ## Known limits

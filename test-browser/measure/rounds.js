@@ -65,4 +65,4 @@ async () => {
     max: times.at(-1),
     out: out.slice(0, 3),
   });
-};
+}

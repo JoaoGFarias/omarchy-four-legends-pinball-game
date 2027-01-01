@@ -8,6 +8,13 @@ export const MAX_SPEED = 42;
 export const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 export const lerp = (a, b, t) => (1 - t) * a + t * b;
 
+// Where to draw a ball: the share k of the way from the last step to this one. One that was put somewhere else is there at once.
+export function between(ball, k) {
+  const { was } = ball;
+  if (!was || Math.hypot(ball.x - was.x, ball.z - was.z) > 0.6) return ball;
+  return { x: lerp(was.x, ball.x, k), y: lerp(was.y, ball.y, k), z: lerp(was.z, ball.z, k) };
+}
+
 // Pushes a ball out of what it is in, and turns it back from it. wx and wz are how fast the thing itself moves.
 // The answer is how hard the two met, 0 if they were parting.
 export function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {

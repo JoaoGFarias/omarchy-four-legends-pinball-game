@@ -1,7 +1,7 @@
 // How balls move: against walls and flippers, on ramps and against each other.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BALL_R, SLOPE, DROP, MAX_SPEED, bounce, touchLine, touchFlipper, swing, roll, ride, meet } from '../src/physics.js';
+import { BALL_R, SLOPE, DROP, MAX_SPEED, between, bounce, touchLine, touchFlipper, swing, roll, ride, meet } from '../src/physics.js';
 
 const near = (a, b, d = 1e-9) => assert.ok(Math.abs(a - b) <= d, `${a} is not ${b}`);
 const ball = more => ({ x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, mode: 'free', ...more });
@@ -335,4 +335,19 @@ test('on one rail the one behind pushes the one in front', () => {
   const other = [riding({ s: 2, v: 8 }), riding({ s: 2.2, v: 3, rail: { ...rail } })];
   meet(...other, never);
   assert.equal(other[0].v, 8);
+});
+
+test('a ball is drawn between its last two places, unless it was put somewhere else', () => {
+  const b = ball({ x: 1.2, y: 0.4, z: 3, was: { x: 1, y: 0.2, z: 2.6 } });
+  const at = between(b, 0.25);
+  near(at.x, 1.05);
+  near(at.y, 0.25);
+  near(at.z, 2.7);
+  assert.equal(between(ball({ x: 5 }), 0.5).x, 5);
+  for (const far of [
+    { x: 1.7, z: 2.6 },
+    { x: 1, z: 2 - 0.01 },
+  ])
+    assert.equal(between({ ...b, ...far }, 0.25).x, far.x);
+  near(between({ ...b, x: 1, z: 2.01 }, 0.5).z, 2.305);
 });
