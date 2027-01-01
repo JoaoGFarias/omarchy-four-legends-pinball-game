@@ -1,6 +1,5 @@
 // How balls move: against walls and flippers, on ramps and against each other.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, assert } from '../testlib/soft.js';
 import { BALL_R, SLOPE, DROP, MAX_SPEED, between, bounce, touchLine, touchFlipper, swing, roll, ride, meet } from '../src/physics.js';
 
 const near = (a, b, d = 1e-9) => assert.ok(Math.abs(a - b) <= d, `${a} is not ${b}`);
