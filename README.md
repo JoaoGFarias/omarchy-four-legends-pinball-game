@@ -11,7 +11,7 @@ The [story](docs/STORY.md) and the [walkthrough](docs/WALKTHROUGH.md) give every
 ## Install
 
 ```bash
-omarchy games vibes install https://github.com/JoaoGFarias/omarchy-four-legends-pinball-game.git
+omarchy games vibes install https://github.com/lantern-row-games/omarchy-four-legends-pinball-game.git
 ```
 
 It then appears in Game Vibes as **Four Legends Pinball**.
