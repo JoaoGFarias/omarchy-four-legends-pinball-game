@@ -11,13 +11,18 @@ export const lerp = (a, b, t) => (1 - t) * a + t * b;
 // Where to draw a ball: the share k of the way from the last step to this one. One that was put somewhere else is there at once.
 export function between(ball, k) {
   const { was } = ball;
+  // Stryker disable EqualityOperator: exactly that far may be either
   if (!was || Math.hypot(ball.x - was.x, ball.z - was.z) > 0.6) return ball;
+  // Stryker restore EqualityOperator
   return { x: lerp(was.x, ball.x, k), y: lerp(was.y, ball.y, k), z: lerp(was.z, ball.z, k) };
 }
 
 // Pushes a ball out of what it is in, and turns it back from it. wx and wz are how fast the thing itself moves.
 // The answer is how hard the two met, 0 if they were parting.
-export function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {
+// `grip` is the friction there. It drags the ball's surface along, which bends its way and makes it spin, as much as it takes for
+// the surface to stop sliding, and no more than the friction can. The ball is solid, so its surface gives in 2.5 times as easily
+// as the whole ball. `spin` is how fast that surface runs, in metres a second.
+export function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0, grip = 0) {
   ball.x += nx * depth;
   ball.z += nz * depth;
   const vn = (ball.vx - wx) * nx + (ball.vz - wz) * nz;
@@ -25,6 +30,11 @@ export function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {
   const push = -(1 + (vn < -1.2 ? e / (1 - vn * 0.012) : 0)) * vn; // a hard hit gives back a smaller share
   ball.vx += nx * push;
   ball.vz += nz * push;
+  const slides = (ball.vz - wz) * nx - (ball.vx - wx) * nz - ball.spin;
+  const drag = clamp(-slides / 3.5, -grip * push, grip * push);
+  ball.vx -= nz * drag;
+  ball.vz += nx * drag;
+  ball.spin -= 2.5 * drag;
   return -vn;
 }
 
@@ -89,6 +99,7 @@ export function roll(ball, dt, steeper = 1) {
   const drag = 1 - 0.09 * dt;
   ball.vx *= drag;
   ball.vz *= drag;
+  ball.spin *= 1 - 1.2 * dt; // the table under it slows the spin
   const speed = Math.hypot(ball.vx, ball.vz);
   // Stryker disable EqualityOperator: exactly as fast as it may be changes nothing
   if (speed > MAX_SPEED) {

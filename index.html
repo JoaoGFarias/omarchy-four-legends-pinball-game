@@ -2903,13 +2903,18 @@ const lerp = (a, b, t) => (1 - t) * a + t * b;
 // Where to draw a ball: the share k of the way from the last step to this one. One that was put somewhere else is there at once.
 function between(ball, k) {
   const { was } = ball;
+  // Stryker disable EqualityOperator: exactly that far may be either
   if (!was || Math.hypot(ball.x - was.x, ball.z - was.z) > 0.6) return ball;
+  // Stryker restore EqualityOperator
   return { x: lerp(was.x, ball.x, k), y: lerp(was.y, ball.y, k), z: lerp(was.z, ball.z, k) };
 }
 
 // Pushes a ball out of what it is in, and turns it back from it. wx and wz are how fast the thing itself moves.
 // The answer is how hard the two met, 0 if they were parting.
-function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {
+// `grip` is the friction there. It drags the ball's surface along, which bends its way and makes it spin, as much as it takes for
+// the surface to stop sliding, and no more than the friction can. The ball is solid, so its surface gives in 2.5 times as easily
+// as the whole ball. `spin` is how fast that surface runs, in metres a second.
+function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0, grip = 0) {
   ball.x += nx * depth;
   ball.z += nz * depth;
   const vn = (ball.vx - wx) * nx + (ball.vz - wz) * nz;
@@ -2917,6 +2922,11 @@ function bounce(ball, nx, nz, depth, e, wx = 0, wz = 0) {
   const push = -(1 + (vn < -1.2 ? e / (1 - vn * 0.012) : 0)) * vn; // a hard hit gives back a smaller share
   ball.vx += nx * push;
   ball.vz += nz * push;
+  const slides = (ball.vz - wz) * nx - (ball.vx - wx) * nz - ball.spin;
+  const drag = clamp(-slides / 3.5, -grip * push, grip * push);
+  ball.vx -= nz * drag;
+  ball.vz += nx * drag;
+  ball.spin -= 2.5 * drag;
   return -vn;
 }
 
@@ -2981,6 +2991,7 @@ function roll(ball, dt, steeper = 1) {
   const drag = 1 - 0.09 * dt;
   ball.vx *= drag;
   ball.vz *= drag;
+  ball.spin *= 1 - 1.2 * dt; // the table under it slows the spin
   const speed = Math.hypot(ball.vx, ball.vz);
   // Stryker disable EqualityOperator: exactly as fast as it may be changes nothing
   if (speed > MAX_SPEED) {
@@ -3085,6 +3096,8 @@ const CENTRE_X = 0.05; // the playfield's centre line
 const LANE_X = 5.6;
 const REST_Z = 8.6; // where a ball waits on the plunger
 const SUBSTEPS = 8;
+const RUBBER = 0.3; // how well rubber and steel grip a ball
+const STEEL = 0.08;
 const SAUCER = { x: CENTRE_X, z: -2.7 };
 const across = x => 2 * CENTRE_X - x;
 const { damp } = THREE.MathUtils;
@@ -3437,7 +3450,8 @@ function add(geometry, material, x = 0, y = 0, z = 0, parent = scene, shadow = t
 }
 
 function seg(ax, az, bx, bz, r = 0.08, more = {}) {
-  const collider = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, ...more };
+  const rubber = more.kind === 'rubber' || more.kind === 'sling';
+  const collider = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, grip: rubber ? RUBBER : STEEL, ...more };
   colliders.push(collider);
   return collider;
 }
@@ -5394,6 +5408,7 @@ function newBall(x = LANE_X, z = REST_Z) {
     vx: 0,
     vz: 0,
     vy: 0,
+    spin: 0,
     mode: 'free',
     gated: false,
     inside: new Set(),
@@ -5748,7 +5763,7 @@ function hitCollider(ball, collider, dt) {
   if (!touch) return;
   if ((collider.kind === 'gate' && !ball.gated) || (collider.kind === 'stop' && !ball.plunged)) return;
   const { nx, nz, t } = touch;
-  const hit = bounce(ball, nx, nz, touch.depth, collider.e);
+  const hit = bounce(ball, nx, nz, touch.depth, collider.e, 0, 0, collider.grip);
   if (collider.kind === 'drop') {
     if (hit > 1.5) return dropHit(collider.target, ball);
     if (nz < -0.9) ball.vx += Math.sign(ball.x - CENTRE_X || 1) * 6 * dt; // nothing rests on top of the bank
@@ -5791,7 +5806,7 @@ function hitCollider(ball, collider, dt) {
 function hitFlipper(ball, flipper) {
   const touch = touchFlipper(ball, flipper);
   if (!touch) return;
-  const hit = bounce(ball, touch.nx, touch.nz, touch.depth, 0.32, touch.wx, touch.wz);
+  const hit = bounce(ball, touch.nx, touch.nz, touch.depth, 0.32, touch.wx, touch.wz, RUBBER);
   if (hit > 1.5 && ball.quiet <= 0) {
     ball.quiet = 0.05;
     play('rubber', clamp(hit / 40, 0.05, 0.5), 1.2, ball.x);

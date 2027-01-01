@@ -6,6 +6,8 @@ const CENTRE_X = 0.05; // the playfield's centre line
 const LANE_X = 5.6;
 const REST_Z = 8.6; // where a ball waits on the plunger
 const SUBSTEPS = 8;
+const RUBBER = 0.3; // how well rubber and steel grip a ball
+const STEEL = 0.08;
 const SAUCER = { x: CENTRE_X, z: -2.7 };
 const across = x => 2 * CENTRE_X - x;
 const { damp } = THREE.MathUtils;
@@ -358,7 +360,8 @@ function add(geometry, material, x = 0, y = 0, z = 0, parent = scene, shadow = t
 }
 
 function seg(ax, az, bx, bz, r = 0.08, more = {}) {
-  const collider = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, ...more };
+  const rubber = more.kind === 'rubber' || more.kind === 'sling';
+  const collider = { ax, az, bx, bz, r, e: 0.35, kind: 'steel', on: true, grip: rubber ? RUBBER : STEEL, ...more };
   colliders.push(collider);
   return collider;
 }
@@ -2315,6 +2318,7 @@ function newBall(x = LANE_X, z = REST_Z) {
     vx: 0,
     vz: 0,
     vy: 0,
+    spin: 0,
     mode: 'free',
     gated: false,
     inside: new Set(),
@@ -2669,7 +2673,7 @@ function hitCollider(ball, collider, dt) {
   if (!touch) return;
   if ((collider.kind === 'gate' && !ball.gated) || (collider.kind === 'stop' && !ball.plunged)) return;
   const { nx, nz, t } = touch;
-  const hit = bounce(ball, nx, nz, touch.depth, collider.e);
+  const hit = bounce(ball, nx, nz, touch.depth, collider.e, 0, 0, collider.grip);
   if (collider.kind === 'drop') {
     if (hit > 1.5) return dropHit(collider.target, ball);
     if (nz < -0.9) ball.vx += Math.sign(ball.x - CENTRE_X || 1) * 6 * dt; // nothing rests on top of the bank
@@ -2712,7 +2716,7 @@ function hitCollider(ball, collider, dt) {
 function hitFlipper(ball, flipper) {
   const touch = touchFlipper(ball, flipper);
   if (!touch) return;
-  const hit = bounce(ball, touch.nx, touch.nz, touch.depth, 0.32, touch.wx, touch.wz);
+  const hit = bounce(ball, touch.nx, touch.nz, touch.depth, 0.32, touch.wx, touch.wz, RUBBER);
   if (hit > 1.5 && ball.quiet <= 0) {
     ball.quiet = 0.05;
     play('rubber', clamp(hit / 40, 0.05, 0.5), 1.2, ball.x);

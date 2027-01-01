@@ -1,11 +1,18 @@
+// Whole rounds as fast as they go: how long a step takes, a fingerprint of every ball's way, and how the rounds went.
+// human: a player whose timing varies, to compare difficulty. Without, one that flips like clockwork.
 async () => {
+  const human = true;
+  const rounds = 40;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 100 && !window.T; i++) await wait(100);
   const out = [];
   const times = [];
   const still = { taps: 0, most: 0, jump: 0 };
-  for (let round = 0; round < (window.ROUNDS ?? 24); round++) {
+  for (let round = 0; round < rounds; round++) {
     T.seed(round + 1);
+    let dice = round + 1;
+    const chance = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
+    for (const f of T.flippers) f.bot = null;
     T.show('title');
     T.start();
     let steps = 0;
@@ -24,13 +31,27 @@ async () => {
           T.press('ArrowDown');
           T.hold('ArrowDown', true);
         } else if (pull && --pull === 0) T.hold('ArrowDown', false);
-        for (const f of T.flippers)
-          T.hold(
-            f.side < 0 ? 'ArrowLeft' : 'ArrowRight',
-            T.balls.some(
-              b => b.mode === 'free' && b.gated && b.z > 6.7 && b.z < 8.6 && (b.x - 0.05) * f.side > -0.1 && (b.x - 0.05) * f.side < 2.2,
-            ),
+        for (const f of T.flippers) {
+          const near = T.balls.find(
+            b => b.mode === 'free' && b.gated && b.z > 6.2 && b.z < 8.6 && (b.x - 0.05) * f.side > -0.1 && (b.x - 0.05) * f.side < 2.2,
           );
+          const key = f.side < 0 ? 'ArrowLeft' : 'ArrowRight';
+          if (!human) {
+            T.hold(key, !!near && near.z > 6.7);
+            continue;
+          }
+          // somebody whose timing varies: flips early or late, holds for a moment, and lets go
+          f.bot ??= { until: 0, rest: 0, line: 6.9 };
+          if (steps < f.bot.until) continue;
+          T.hold(key, false);
+          if (!near) f.bot.line = 6.5 + chance() * 0.9;
+          else if (near.z > f.bot.line && steps > f.bot.rest) {
+            T.hold(key, true);
+            f.bot.until = steps + 12 + chance() * 20;
+            f.bot.rest = f.bot.until + 10 + chance() * 15;
+            f.bot.line = 6.5 + chance() * 0.9;
+          }
+        }
         for (const b of T.balls) {
           still.most = Math.max(still.most, Math.hypot(b.vx, b.vz));
           for (const v of [b.x, b.z, b.vx, b.vz, b.y]) {

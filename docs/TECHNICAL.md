@@ -29,7 +29,7 @@ The repository also holds `mood-tnuom.html`, `scratch.html` and `voltwerk-origin
 
 ## The physics
 
-x runs across the table, z down it toward the player, y up. A free ball moves in two dimensions against line segments (`colliders`), bumpers and flippers. On a ramp it moves in one dimension along the rail. Each frame is split into 8 smaller steps. `sensors` are spots that notice a ball passing.
+x runs across the table, z down it toward the player, y up. A free ball moves in two dimensions against line segments (`colliders`), bumpers and flippers. On a ramp it moves in one dimension along the rail. Each frame is split into 8 smaller steps. Walls and flippers grip the ball (`RUBBER`, `STEEL`), which bends its way and makes it spin. `between` draws it between two steps. `sensors` are spots that notice a ball passing.
 
 ## State and saves
 
@@ -45,7 +45,7 @@ A legend is an entry in `TALES`, a scene in `SCENES`, and its `<id>_*` texts in 
 
 - `npm test`: checks that `index.html` is up to date, that every language has every text, and tests shared parts.
 - `npm run coverage` and `npm run mutation`: hold `src/physics.js`, `src/shared/kit.js` and `src/shared/binds.js`. Mutation needs Node 24 or newer.
-- `bash scripts/browser.sh test-browser/measure/rounds.js`: plays 24 seeded rounds, and prints how fast a step is and a fingerprint of every ball's way. It must not change unless the physics is meant to.
+- `bash scripts/browser.sh test-browser/measure/rounds.js`: plays 24 seeded rounds, and prints how fast a step is and a fingerprint of every ball's way. It must not change unless the physics is meant to. Its player's timing varies like a person's. One that flips like clockwork finds ways that repeat for ever, and says nothing about how hard the table is. Before the ball could spin the median round took 251 s, and since then 243 s, over 60 rounds.
 - `npm run browser`: plays rounds in a headless browser. Needs `playwright-cli`.
 
 ## Known limits

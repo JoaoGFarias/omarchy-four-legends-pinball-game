@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { BALL_R, SLOPE, DROP, MAX_SPEED, between, bounce, touchLine, touchFlipper, swing, roll, ride, meet } from '../src/physics.js';
 
 const near = (a, b, d = 1e-9) => assert.ok(Math.abs(a - b) <= d, `${a} is not ${b}`);
-const ball = more => ({ x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, mode: 'free', ...more });
+const ball = more => ({ x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, spin: 0, mode: 'free', ...more });
 const DT = 1 / 960;
 
 test('a soft touch only stops a ball, a hit gives some back, and a hard one a smaller share', () => {
@@ -31,6 +31,53 @@ test('a bounce off something aslant turns only the part that goes into it', () =
   near(b.vz, 0.8 * push);
   near(b.x, -0.3);
   near(b.z, 0.4);
+});
+
+const surface = b => b.vx - b.spin; // how fast the ball's skin slides along a wall below it
+const energy = b => b.vx ** 2 + b.vz ** 2 + b.spin ** 2 / 2.5;
+
+test('a wall that grips drags the ball along until its surface stops sliding, and never gives it energy', () => {
+  const hit = (more, grip, wx = 0) => {
+    const b = ball({ vz: 10, ...more });
+    const was = energy(b);
+    bounce(b, 0, -1, 0, 0.5, wx, 0, grip);
+    if (!wx) assert.ok(energy(b) <= was);
+    return b;
+  };
+  const push = 10 * (1 + 0.5 / 1.12);
+  // a fast slide is braked by as much as the friction can
+  const fast = hit({ vx: 30 }, 0.3);
+  near(fast.vx, 30 - 0.3 * push);
+  near(fast.spin, 2.5 * 0.3 * push);
+  near(hit({ vx: -30 }, 0.3).vx, -30 + 0.3 * push);
+  near(fast.vz, 10 - push);
+  // a slow one only until nothing slides any more
+  const slow = hit({ vx: 7 }, 0.9);
+  near(slow.vx, 5);
+  near(slow.spin, 5);
+  near(surface(slow), 0);
+  // a ball that spins is thrown aside by it
+  const spun = hit({ spin: 7 }, 0.9);
+  near(spun.vx, 2);
+  near(surface(spun), 0);
+  // and nothing happens without grip, or if it rolls along already
+  near(hit({ vx: 7 }, 0).vx, 7);
+  near(hit({ vx: 7, spin: 7 }, 0.9).vx, 7);
+  // a wall that moves along takes the ball with it
+  near(hit({}, 0.9, 7).vx, 2);
+});
+
+test('grip works the same whichever way the wall lies', () => {
+  for (const angle of [0.4, 2, 4]) {
+    const [nx, nz] = [Math.cos(angle), Math.sin(angle)];
+    const b = ball({ vx: -10 * nx - 7 * nz, vz: -10 * nz + 7 * nx });
+    bounce(b, nx, nz, 0, 0.5, 0, 0, 0.9);
+    near(-b.vx * nz + b.vz * nx, 5);
+    near(b.spin, 5);
+    const moved = ball({ vx: -10 * nx, vz: -10 * nz });
+    bounce(moved, nx, nz, 0, 0.5, -7 * nz, 7 * nx, 0.9);
+    near(-moved.vx * nz + moved.vz * nx, 2);
+  }
 });
 
 test('a ball that is leaving is pushed out but not turned', () => {
@@ -149,6 +196,9 @@ test('a ball rolls down the table, loses a little, and is never too fast', () =>
   near(b.x, 1 + b.vx * DT);
   near(b.z, 2 + b.vz * DT);
   assert.equal(b.y, 0);
+  const spun = ball({ spin: 5 });
+  roll(spun, DT);
+  near(spun.spin, 5 * (1 - 1.2 * DT));
   const steep = ball();
   roll(steep, DT, 1.5);
   near(steep.vz, SLOPE * 1.5 * DT * drag);

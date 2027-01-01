@@ -1,12 +1,12 @@
 {
   "src/physics.js": {
-    "changes": 312,
-    "failed": 311,
+    "changes": 343,
+    "failed": 342,
     "endless": 0,
     "unnoticed": 1,
     "limits": 0,
     "ignored": 25,
-    "fingerprint": "cff64d060228",
+    "fingerprint": "270aaddaf4ae",
     "date": "2027-01-01"
   }
 }
