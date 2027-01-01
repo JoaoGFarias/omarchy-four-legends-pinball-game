@@ -28,6 +28,10 @@ window.T = {
   },
   flippers,
   STEP,
+  seed(n) {
+    _seed = n;
+  },
+  start: () => startRound(),
   tick(n, before) {
     for (let i = 0; i < n && state === 'playing'; i++) {
       before?.();

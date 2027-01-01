@@ -6,7 +6,8 @@
 
 | File | What it does |
 | --- | --- |
-| `src/table.js` | The whole game: sound, building the table and the four sceneries, the rules, the physics, input, drawing, the dot display and the side panel |
+| `src/physics.js` | How balls roll, bounce, ride the ramps and push each other, and how flippers turn |
+| `src/table.js` | The rest of the game: sound, building the table and the four sceneries, the rules, input, drawing, the dot display and the side panel |
 | `src/words.js` | All texts of this game |
 | `src/page.html` | The page and its styles |
 
@@ -43,7 +44,8 @@ A legend is an entry in `TALES`, a scene in `SCENES`, and its `<id>_*` texts in 
 ## Tests
 
 - `npm test`: checks that `index.html` is up to date, that every language has every text, and tests shared parts.
-- `npm run coverage` and `npm run mutation`: hold `src/shared/kit.js` and `src/shared/binds.js`. Mutation needs Node 24 or newer.
+- `npm run coverage` and `npm run mutation`: hold `src/physics.js`, `src/shared/kit.js` and `src/shared/binds.js`. Mutation needs Node 24 or newer.
+- `bash scripts/browser.sh testlib/measure.js`: plays 24 seeded rounds, and prints how fast a step is and a fingerprint of every ball's way. It must not change unless the physics is meant to.
 - `npm run browser`: plays rounds in a headless browser. Needs `playwright-cli`.
 
 ## Known limits
