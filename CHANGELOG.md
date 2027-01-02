@@ -4,6 +4,8 @@ Numbers are MAJOR.MINOR.PATCH. MAJOR: something saved or shared from before no l
 
 ## Next
 
+## 1.1.0 (2027-01-02)
+
 - You see how a round ends before the page with the words: the table goes dark from the top down to the drain, and the score rolls up on the display. Space, Esc or a click goes on.
 
 ## 1.0.0 (2027-01-02)
