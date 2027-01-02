@@ -38,7 +38,7 @@ let dmd;
 let wedge;
 let game = {}; // everything about the round in progress
 let time = 0;
-const view = { base: new THREE.Vector3(), target: new THREE.Vector3(), x: 0, z: 0 };
+const view = { base: new THREE.Vector3(), target: new THREE.Vector3(), x: 0, z: 0, near: 0 };
 
 // ---- Sound: every mechanism is modelled once as a short recording, then played with small changes
 // of pitch, loudness and left-right place, so no two hits are quite the same. ----------------------
@@ -3048,6 +3048,41 @@ function lampTo(id, on, dt) {
   i.mesh.material.color.copy(i.off).lerp(i.on, i.level);
 }
 
+// The last moment: the ball is gone, the table goes dark from the top down to the drain, and the score rolls up on the
+// display while the camera goes near it. With less motion the table is dark and the score full at once.
+const lastMoment = () => (calm() ? 2 : 3.4);
+const DARK_BY = 1.3; // seconds until the last lamp is out
+const ROLLED_BY = 2.1; // and until the score is full
+const daylight = { sun: sun.intensity, sky: scene.children.find(o => o.isHemisphereLight) };
+daylight.fill = daylight.sky.intensity;
+let night = 0; // 0: the lights are on, 1: they are out
+let rung = 0; // how often the lamps and the score have been heard
+const ended = () => (calm() ? 9 : sinceEnd());
+// Whether a lamp this far down the table still burns.
+const burns = z => state !== 'ending' || (z + 11) / 22 > ended() / DARK_BY;
+const rolled = () => (state === 'ending' ? score * THREE.MathUtils.smoothstep(ended(), 0.3, ROLLED_BY) : score);
+
+function drawNight(dt) {
+  const ending = state === 'ending';
+  const was = night;
+  $('hud').style.visibility = ending ? 'hidden' : ''; // the display alone tells the score
+  night = ending ? THREE.MathUtils.smoothstep(ended(), 0, DARK_BY) : calm() ? 0 : damp(night, 0, 4, dt);
+  if (night !== was) {
+    sun.intensity = daylight.sun * (1 - 0.8 * night);
+    daylight.sky.intensity = daylight.fill * (1 - 0.72 * night);
+  }
+  if (!ending) {
+    rung = 0;
+    return;
+  }
+  if (!rung) sound(220, 1.5, 'sine', 50, 0.16);
+  const due = calm() ? 1 : 1 + Math.floor(Math.min(ended(), ROLLED_BY) / 0.15);
+  if (due > rung) {
+    rung = due;
+    if (!calm()) ended() < DARK_BY ? play('clack', 0.25, 0.7) : chime(Math.floor((due - 9) * 1.4), 0.16);
+  }
+}
+
 let clock = 0;
 function drawBalls(k) {
   ballMeshes.forEach((m, i) => {
@@ -3073,7 +3108,9 @@ function watchBall(dt) {
     eye.y = damp(eye.y, watched ? clamp((2.6 - watched.z) / 9, -1, 1) : 0, 6, dt);
     eye.pupil.position.x = eye.home + eye.x * eye.size * eye.reach;
     eye.pupil.position.y = eye.y * eye.size * eye.reach * 0.6;
-    eye.iris.material.color.setScalar(0.62 + 0.05 * Math.sin(clock * 5) + (game.multiball ? 0.3 : 0) + (game.flash > 0 ? 0.35 : 0));
+    eye.iris.material.color.setScalar(
+      (0.62 + 0.05 * Math.sin(clock * 5) + (game.multiball ? 0.3 : 0) + (game.flash > 0 ? 0.35 : 0)) * (1 - 0.85 * night),
+    );
   }
   if (legend.sword) {
     const aim = watched ? Math.atan2(-(watched.x - CENTRE_X), 2.6 - watched.z) : Math.sin(clock * 0.5) * 0.6;
@@ -3093,16 +3130,17 @@ function bounceParts(dt, attract, still, blink) {
       bumper.hit * 1.5 +
       (attract && !still ? 0.35 * Math.max(0, Math.sin(clock * 3 + bumper.x * 2)) : 0) +
       (game.flash > 0 && blink ? 0.6 : 0);
+    if (!burns(bumper.z)) bumper.cap.emissiveIntensity = 0;
   }
   for (const s of slings) {
     s.hit = damp(s.hit, 0, 12, dt);
-    s.cap.emissiveIntensity = 0.2 + s.hit * 1.3;
+    s.cap.emissiveIntensity = burns(s.home.z) ? 0.2 + s.hit * 1.3 : 0;
     s.band.position.set(s.home.x - s.side * s.hit * 0.18, 0.32, s.home.z - s.hit * 0.08);
   }
   for (const s of standups) {
     s.hit = damp(s.hit, 0, 10, dt);
     s.mesh.position.x = -4.9 - s.hit * 0.08;
-    s.mesh.material.emissiveIntensity = 0.25 + s.hit * 1.4;
+    s.mesh.material.emissiveIntensity = burns(s.mesh.position.z) ? 0.25 + s.hit * 1.4 : 0;
   }
   for (const t of [...drops.core, ...drops.volt]) {
     t.y = damp(t.y, t.down ? -0.42 : 0.4, 26, dt);
@@ -3134,6 +3172,11 @@ function drawSparks(dt, still) {
 // Every lamp in the playfield says what it is worth to shoot there.
 function lightLamps(dt, attract, still, blink, slow) {
   let k = 0;
+  // When the round is over every lamp comes on, and then they go out row by row.
+  if (state === 'ending') {
+    for (const id of Object.keys(inserts)) lampTo(id, burns(inserts[id].mesh.position.z), dt);
+    return;
+  }
   const lamp = (id, on) => lampTo(id, attract ? still || Math.sin(clock * 5 - k++ * 0.55) > 0.2 : on || (game.flash > 0 && blink), dt);
   for (let i = 0; i < 3; i++) {
     lamp('lane' + i, game.skillOn ? i === game.skill && blink : game.lanes[i]);
@@ -3170,13 +3213,25 @@ function hearRolling() {
   }
 }
 
-// The camera leans a little toward the ball.
+const eyeAt = new THREE.Vector3();
+const toDisplay = new THREE.Vector3();
+// The camera leans a little toward the ball, and goes to the display when the round is over.
 function leanCamera(dt, still) {
   const lead = balls.find(b => b.gated) ?? null;
   view.x = damp(view.x, state === 'playing' && lead && !still ? clamp(lead.x, -5, 5) * 0.09 : 0, 2.5, dt);
   view.z = damp(view.z, state === 'playing' && lead && !still ? clamp(lead.z, -9, 9) * 0.03 : 0, 2.5, dt);
   camera.position.set(view.base.x + view.x, view.base.y, view.base.z + view.z);
-  camera.lookAt(view.target.x + view.x * 0.35, 0, view.target.z + view.z);
+  const near = state === 'ending' && !still ? THREE.MathUtils.smoothstep(sinceEnd(), 0.2, 2) : 0;
+  view.near = near || still ? near : damp(view.near, 0, 4, dt);
+  eyeAt.set(view.target.x + view.x * 0.35, 0, view.target.z + view.z);
+  if (view.near > 0.001) {
+    // Toward the display, as near as the window is wide enough for.
+    const k = lerp(1, clamp(1.05 / camera.aspect, 0.55, 1), view.near);
+    toDisplay.set(0, 1.65, 3).applyMatrix4(dmd.box.matrixWorld).sub(eyeAt).multiplyScalar(view.near);
+    camera.position.sub(eyeAt).multiplyScalar(k).add(eyeAt).add(toDisplay);
+    eyeAt.add(toDisplay);
+  }
+  camera.lookAt(eyeAt);
 }
 
 // k is how far the picture is between the last two steps. The steps are 120 a second whatever the screen does, so without it
@@ -3193,9 +3248,10 @@ function draw(dt, k) {
   const still = calm();
   const blink = still || clock % 0.5 < 0.25;
   const slow = still || clock % 0.8 < 0.45;
-  const attract = state !== 'playing' && state !== 'paused';
+  const attract = state !== 'playing' && state !== 'paused' && state !== 'ending';
 
   if (state !== 'playing') k = 1;
+  drawNight(dt);
   drawBalls(k);
   watchBall(dt);
   beacons.forEach((flame, i) => {
@@ -3249,7 +3305,10 @@ function drawDisplay(attract) {
     ink.fillText(string, 80, y, 154);
   };
   const note = game.message;
-  if (attract) {
+  if (state === 'ending') {
+    text(formatScore(rolled()), 16, 26, amber);
+    if (ended() > ROLLED_BY) text(say('gameOver'), 34, 10, dim);
+  } else if (attract) {
     const page = Math.floor(clock / 2.5) % 3;
     if (state === 'over') {
       text(formatScore(score), 16, 24, amber);

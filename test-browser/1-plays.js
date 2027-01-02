@@ -46,6 +46,7 @@ async () => {
     if (T.state === 'playing' && !errs.length) T.end(); // this player can last longer than the test waits: the round is ended for it, so that its best is kept
     out.push({ seconds: Math.round(steps / 120), score: Math.round(T.score), balls: most });
     if (errs.length || T.state === 'playing') break;
+    for (let i = 0; i < 200 && T.state === 'ending'; i++) await wait(50);
     await wait(60);
   }
   if (out.length < 4 || !out.every(r => r.score > 1000)) errs.push('a round went wrong');

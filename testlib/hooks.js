@@ -3,6 +3,11 @@ window.T = {
   scene,
   show,
   calm,
+  camera,
+  comfort,
+  sun,
+  sinceEnd,
+  rolled,
   name: NAME,
   words: WORDS[LANG],
   end: () =>

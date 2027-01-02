@@ -33,4 +33,4 @@ A pinball table has little story. This is all of it: one table, told four ways. 
 
 ## The endings
 
-Scoring the super jackpot reaches the legend's goal. The display says so (ring melted, sword returned, bolt forged, dragon slain) and play goes on. It can be done again. The game ends when the last ball drains, with the legend's game over line, your score, ramps and multiballs. There is no other epilogue.
+Scoring the super jackpot reaches the legend's goal. The display says so (ring melted, sword returned, bolt forged, dragon slain) and play goes on. It can be done again. The game ends when the last ball drains: the lamps go out, the score rolls up, and then comes the page with the legend's game over line, your score, ramps and multiballs. There is no other epilogue.
