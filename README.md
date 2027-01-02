@@ -6,7 +6,7 @@ A 3D pinball table for [Omarchy](https://omarchy.org) Game Vibes, told four ways
 
 The [story](docs/STORY.md) and the [walkthrough](docs/WALKTHROUGH.md) give everything away. [TECHNICAL.md](docs/TECHNICAL.md) says how it is built.
 
-**[Play in the browser](https://lantern-row-games.github.io/four-legends-pinball/)**, with nothing to install. It needs a keyboard, a mouse or a gamepad.
+**[Play in the browser](https://lantern-row-games.github.io/four-legends-pinball/)**, with nothing to install. It needs a keyboard or a gamepad.
 
 ## Install
 
